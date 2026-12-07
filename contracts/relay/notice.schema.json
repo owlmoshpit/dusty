@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dusty:relay:notice:v1",
+  "title": "dusty relay notice, version 1",
+  "description": "Relay -> station on dusty/v1/notice/<net>. Receivers treat an unknown kind as info.",
+  "type": "object",
+  "required": ["v", "kind", "at"],
+  "properties": {
+    "v": {"const": 1},
+    "kind": {"type": "string", "description": "rate_limited | overlap | rejected | info"},
+    "at": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+    "bridge": {"type": "string", "pattern": "^([a-z0-9_-]{1,32})?$"},
+    "other": {"type": "string", "pattern": "^([a-z0-9_-]{1,32})?$"},
+    "id": {"type": "string", "pattern": "^([0-9a-f]{16})?$"},
+    "detail": {"type": "string", "maxLength": 200}
+  },
+  "additionalProperties": true
+}

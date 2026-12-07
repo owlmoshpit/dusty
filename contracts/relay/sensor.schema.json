@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dusty:relay:sensor:v1",
+  "title": "dusty sensor readings, version 1",
+  "description": "Station -> viewers on dusty/v1/up/<net>/sensor/<slug>. Readings are passed through from MeshCore telemetry.",
+  "type": "object",
+  "required": ["v", "origin", "node", "readings", "heard_at"],
+  "properties": {
+    "v": {"const": 1},
+    "origin": {"type": "string", "pattern": "^[a-z0-9_-]{1,32}$"},
+    "node": {"type": "string", "minLength": 1, "maxLength": 32},
+    "readings": {
+      "type": "array",
+      "items": {"type": "object", "required": ["type", "value"], "properties": {"type": {"type": "string"}, "channel": {"type": "integer"}}}
+    },
+    "heard_at": {"type": "integer", "minimum": 1, "maximum": 4294967295}
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,370 @@
+{
+ "description": "Envelope JSON. 'canonical' is the exact to_json output (compact, field order, UTF-8 not escaped). 'schema_detects' says whether envelope.schema.json alone rejects the payload (id checks and reserved names need code).",
+ "valid": [
+  {
+   "description": "the plan's example",
+   "payload": {
+    "v": 1,
+    "id": "bde27a15ef51c986",
+    "ckey": "2f204fb281610fd5",
+    "origin": "bravo",
+    "bridge": "friends",
+    "sender": "Bob",
+    "text": "at the trailhead",
+    "sent_at": 1765100000,
+    "heard_at": 1765100002,
+    "hops": 1
+   },
+   "canonical": "{\"v\":1,\"id\":\"bde27a15ef51c986\",\"ckey\":\"2f204fb281610fd5\",\"origin\":\"bravo\",\"bridge\":\"friends\",\"sender\":\"Bob\",\"text\":\"at the trailhead\",\"sent_at\":1765100000,\"heard_at\":1765100002,\"hops\":1}"
+  },
+  {
+   "description": "clock unset",
+   "payload": {
+    "v": 1,
+    "id": "37025a425ce273fd",
+    "ckey": "f830e3341d6b5b1a",
+    "origin": "alpha",
+    "bridge": "friends",
+    "sender": "Ann",
+    "text": "clock unset",
+    "sent_at": 0,
+    "heard_at": 1765100017,
+    "hops": 0
+   },
+   "canonical": "{\"v\":1,\"id\":\"37025a425ce273fd\",\"ckey\":\"f830e3341d6b5b1a\",\"origin\":\"alpha\",\"bridge\":\"friends\",\"sender\":\"Ann\",\"text\":\"clock unset\",\"sent_at\":0,\"heard_at\":1765100017,\"hops\":0}"
+  },
+  {
+   "description": "multi-byte",
+   "payload": {
+    "v": 1,
+    "id": "4644da0545a8fab3",
+    "ckey": "adadeb64054902ea",
+    "origin": "alpha",
+    "bridge": "friends",
+    "sender": "Jörg",
+    "text": "grüß dich 👋",
+    "sent_at": 1765100200,
+    "heard_at": 1765100201,
+    "hops": 3
+   },
+   "canonical": "{\"v\":1,\"id\":\"4644da0545a8fab3\",\"ckey\":\"adadeb64054902ea\",\"origin\":\"alpha\",\"bridge\":\"friends\",\"sender\":\"Jörg\",\"text\":\"grüß dich 👋\",\"sent_at\":1765100200,\"heard_at\":1765100201,\"hops\":3}"
+  },
+  {
+   "description": "empty sender",
+   "payload": {
+    "v": 1,
+    "id": "6d7bc8b7c1da88c6",
+    "ckey": "a3b9812077f11e37",
+    "origin": "alpha",
+    "bridge": "friends",
+    "sender": "",
+    "text": "no prefix",
+    "sent_at": 1765100100,
+    "heard_at": 1765100101,
+    "hops": 0
+   },
+   "canonical": "{\"v\":1,\"id\":\"6d7bc8b7c1da88c6\",\"ckey\":\"a3b9812077f11e37\",\"origin\":\"alpha\",\"bridge\":\"friends\",\"sender\":\"\",\"text\":\"no prefix\",\"sent_at\":1765100100,\"heard_at\":1765100101,\"hops\":0}"
+  }
+ ],
+ "tolerated": [
+  {
+   "description": "unknown keys are ignored (N-1 rule)",
+   "payload": {
+    "v": 1,
+    "id": "bde27a15ef51c986",
+    "ckey": "2f204fb281610fd5",
+    "origin": "bravo",
+    "bridge": "friends",
+    "sender": "Bob",
+    "text": "at the trailhead",
+    "sent_at": 1765100000,
+    "heard_at": 1765100002,
+    "hops": 1,
+    "extra_key": "ignored",
+    "ttl": 1
+   },
+   "canonical": "{\"v\":1,\"id\":\"bde27a15ef51c986\",\"ckey\":\"2f204fb281610fd5\",\"origin\":\"bravo\",\"bridge\":\"friends\",\"sender\":\"Bob\",\"text\":\"at the trailhead\",\"sent_at\":1765100000,\"heard_at\":1765100002,\"hops\":1}"
+  }
+ ],
+ "invalid": [
+  {
+   "description": "missing key",
+   "payload": {
+    "v": 1,
+    "id": "bde27a15ef51c986",
+    "ckey": "2f204fb281610fd5",
+    "origin": "bravo",
+    "bridge": "friends",
+    "sender": "Bob",
+    "text": "at the trailhead",
+    "sent_at": 1765100000,
+    "heard_at": 1765100002
+   },
+   "schema_detects": true
+  },
+  {
+   "description": "wrong version",
+   "payload": {
+    "v": 2,
+    "id": "bde27a15ef51c986",
+    "ckey": "2f204fb281610fd5",
+    "origin": "bravo",
+    "bridge": "friends",
+    "sender": "Bob",
+    "text": "at the trailhead",
+    "sent_at": 1765100000,
+    "heard_at": 1765100002,
+    "hops": 1
+   },
+   "schema_detects": true
+  },
+  {
+   "description": "id not 16 hex",
+   "payload": {
+    "v": 1,
+    "id": "XYZ",
+    "ckey": "2f204fb281610fd5",
+    "origin": "bravo",
+    "bridge": "friends",
+    "sender": "Bob",
+    "text": "at the trailhead",
+    "sent_at": 1765100000,
+    "heard_at": 1765100002,
+    "hops": 1
+   },
+   "schema_detects": true
+  },
+  {
+   "description": "uppercase hex id",
+   "payload": {
+    "v": 1,
+    "id": "BDE27A15EF51C986",
+    "ckey": "2f204fb281610fd5",
+    "origin": "bravo",
+    "bridge": "friends",
+    "sender": "Bob",
+    "text": "at the trailhead",
+    "sent_at": 1765100000,
+    "heard_at": 1765100002,
+    "hops": 1
+   },
+   "schema_detects": true
+  },
+  {
+   "description": "id does not match the fields (forged origin)",
+   "payload": {
+    "v": 1,
+    "id": "bde27a15ef51c986",
+    "ckey": "2f204fb281610fd5",
+    "origin": "alpha",
+    "bridge": "friends",
+    "sender": "Bob",
+    "text": "at the trailhead",
+    "sent_at": 1765100000,
+    "heard_at": 1765100002,
+    "hops": 1
+   },
+   "schema_detects": false
+  },
+  {
+   "description": "ckey does not match",
+   "payload": {
+    "v": 1,
+    "id": "bde27a15ef51c986",
+    "ckey": "0000000000000000",
+    "origin": "bravo",
+    "bridge": "friends",
+    "sender": "Bob",
+    "text": "at the trailhead",
+    "sent_at": 1765100000,
+    "heard_at": 1765100002,
+    "hops": 1
+   },
+   "schema_detects": false
+  },
+  {
+   "description": "reserved origin",
+   "payload": {
+    "v": 1,
+    "id": "bde27a15ef51c986",
+    "ckey": "2f204fb281610fd5",
+    "origin": "viewer",
+    "bridge": "friends",
+    "sender": "Bob",
+    "text": "at the trailhead",
+    "sent_at": 1765100000,
+    "heard_at": 1765100002,
+    "hops": 1
+   },
+   "schema_detects": false
+  },
+  {
+   "description": "uppercase origin",
+   "payload": {
+    "v": 1,
+    "id": "bde27a15ef51c986",
+    "ckey": "2f204fb281610fd5",
+    "origin": "Bravo",
+    "bridge": "friends",
+    "sender": "Bob",
+    "text": "at the trailhead",
+    "sent_at": 1765100000,
+    "heard_at": 1765100002,
+    "hops": 1
+   },
+   "schema_detects": true
+  },
+  {
+   "description": "bridge with a slash",
+   "payload": {
+    "v": 1,
+    "id": "bde27a15ef51c986",
+    "ckey": "2f204fb281610fd5",
+    "origin": "bravo",
+    "bridge": "a/b",
+    "sender": "Bob",
+    "text": "at the trailhead",
+    "sent_at": 1765100000,
+    "heard_at": 1765100002,
+    "hops": 1
+   },
+   "schema_detects": true
+  },
+  {
+   "description": "negative sent_at",
+   "payload": {
+    "v": 1,
+    "id": "bde27a15ef51c986",
+    "ckey": "2f204fb281610fd5",
+    "origin": "bravo",
+    "bridge": "friends",
+    "sender": "Bob",
+    "text": "at the trailhead",
+    "sent_at": -1,
+    "heard_at": 1765100002,
+    "hops": 1
+   },
+   "schema_detects": true
+  },
+  {
+   "description": "heard_at zero",
+   "payload": {
+    "v": 1,
+    "id": "bde27a15ef51c986",
+    "ckey": "2f204fb281610fd5",
+    "origin": "bravo",
+    "bridge": "friends",
+    "sender": "Bob",
+    "text": "at the trailhead",
+    "sent_at": 1765100000,
+    "heard_at": 0,
+    "hops": 1
+   },
+   "schema_detects": true
+  },
+  {
+   "description": "hops as boolean",
+   "payload": {
+    "v": 1,
+    "id": "bde27a15ef51c986",
+    "ckey": "2f204fb281610fd5",
+    "origin": "bravo",
+    "bridge": "friends",
+    "sender": "Bob",
+    "text": "at the trailhead",
+    "sent_at": 1765100000,
+    "heard_at": 1765100002,
+    "hops": true
+   },
+   "schema_detects": true
+  },
+  {
+   "description": "hops too large",
+   "payload": {
+    "v": 1,
+    "id": "bde27a15ef51c986",
+    "ckey": "2f204fb281610fd5",
+    "origin": "bravo",
+    "bridge": "friends",
+    "sender": "Bob",
+    "text": "at the trailhead",
+    "sent_at": 1765100000,
+    "heard_at": 1765100002,
+    "hops": 256
+   },
+   "schema_detects": true
+  },
+  {
+   "description": "empty text",
+   "payload": {
+    "v": 1,
+    "id": "bde27a15ef51c986",
+    "ckey": "2f204fb281610fd5",
+    "origin": "bravo",
+    "bridge": "friends",
+    "sender": "Bob",
+    "text": "",
+    "sent_at": 1765100000,
+    "heard_at": 1765100002,
+    "hops": 1
+   },
+   "schema_detects": true
+  },
+  {
+   "description": "sender longer than 32 characters",
+   "payload": {
+    "v": 1,
+    "id": "bde27a15ef51c986",
+    "ckey": "2f204fb281610fd5",
+    "origin": "bravo",
+    "bridge": "friends",
+    "sender": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+    "text": "at the trailhead",
+    "sent_at": 1765100000,
+    "heard_at": 1765100002,
+    "hops": 1
+   },
+   "schema_detects": true
+  },
+  {
+   "description": "sender with a newline",
+   "payload": {
+    "v": 1,
+    "id": "bde27a15ef51c986",
+    "ckey": "2f204fb281610fd5",
+    "origin": "bravo",
+    "bridge": "friends",
+    "sender": "Bo\nb",
+    "text": "at the trailhead",
+    "sent_at": 1765100000,
+    "heard_at": 1765100002,
+    "hops": 1
+   },
+   "schema_detects": true
+  },
+  {
+   "description": "text as a number",
+   "payload": {
+    "v": 1,
+    "id": "bde27a15ef51c986",
+    "ckey": "2f204fb281610fd5",
+    "origin": "bravo",
+    "bridge": "friends",
+    "sender": "Bob",
+    "text": 5,
+    "sent_at": 1765100000,
+    "heard_at": 1765100002,
+    "hops": 1
+   },
+   "schema_detects": true
+  },
+  {
+   "description": "not an object",
+   "payload": [
+    1,
+    2
+   ],
+   "schema_detects": true
+  }
+ ]
+}

@@ -1,0 +1,71 @@
+{
+ "description": "truncate_utf8(s, max_bytes): unchanged if it fits; else cut on a code-point boundary (not a grapheme boundary) and append '..'; result <= max_bytes bytes",
+ "cases": [
+  {
+   "input": "hello",
+   "max_bytes": 130,
+   "expect": "hello",
+   "expect_bytes": 5
+  },
+  {
+   "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "max_bytes": 130,
+   "expect": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "expect_bytes": 130
+  },
+  {
+   "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "max_bytes": 130,
+   "expect": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..",
+   "expect_bytes": 130
+  },
+  {
+   "input": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "max_bytes": 130,
+   "expect": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé..",
+   "expect_bytes": 130
+  },
+  {
+   "input": "aéééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "max_bytes": 130,
+   "expect": "aééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé..",
+   "expect_bytes": 129
+  },
+  {
+   "input": "€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€",
+   "max_bytes": 130,
+   "expect": "€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€..",
+   "expect_bytes": 128
+  },
+  {
+   "input": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "max_bytes": 130,
+   "expect": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀..",
+   "expect_bytes": 130
+  },
+  {
+   "input": "ab😀",
+   "max_bytes": 5,
+   "expect": "ab..",
+   "expect_bytes": 4
+  },
+  {
+   "input": "abc",
+   "max_bytes": 2,
+   "expect": "..",
+   "expect_bytes": 2
+  },
+  {
+   "input": "éééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "max_bytes": 130,
+   "expect": "éééééééééééééééééééééééééééééééééééééééééée..",
+   "expect_bytes": 129
+  },
+  {
+   "input": "Grüße vom Pass 🏔 — wir sind um 14 Uhr am Sattel, Wasser reicht, Wetter hält. Grüße vom Pass 🏔 — wir sind um 14 Uhr am Sattel, Wasser reicht, Wetter hält. Grüße vom Pass 🏔 — wir sind um 14 Uhr am Sattel, Wasser reicht, Wetter hält. Grüße vom Pass 🏔 — wir sind um 14 Uhr am Sattel, Wasser reicht, Wetter hält. Grüße vom Pass 🏔 — wir sind um 14 Uhr am Sattel, Wasser reicht, Wetter hält. Grüße vom Pass 🏔 — wir sind um 14 Uhr am Sattel, Wasser reicht, Wetter hält. ",
+   "max_bytes": 130,
+   "expect": "Grüße vom Pass 🏔 — wir sind um 14 Uhr am Sattel, Wasser reicht, Wetter hält. Grüße vom Pass 🏔 — wir sind um 14 Uh..",
+   "expect_bytes": 130
+  }
+ ]
+}

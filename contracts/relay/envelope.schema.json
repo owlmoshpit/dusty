@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dusty:relay:envelope:v1",
+  "title": "dusty relay envelope, version 1",
+  "description": "Payload on dusty/v1/up/<net>/bridge/<bridge> and dusty/v1/down/<net>/bridge/<bridge>. Code also checks what a schema cannot: text is at most 400 UTF-8 bytes, the whole payload at most 1024 bytes, origin is not a reserved name (relay, viewer), and id/ckey match the fields (see topics.md).",
+  "type": "object",
+  "required": ["v", "id", "ckey", "origin", "bridge", "sender", "text", "sent_at", "heard_at", "hops"],
+  "properties": {
+    "v": {"const": 1},
+    "id": {"type": "string", "pattern": "^[0-9a-f]{16}$", "description": "sha256(origin|bridge|sender|ts|text)[:16]"},
+    "ckey": {"type": "string", "pattern": "^[0-9a-f]{16}$", "description": "sha256(sender|ts|text)[:16]"},
+    "origin": {"type": "string", "pattern": "^[a-z0-9_-]{1,32}$", "description": "network whose radio heard it"},
+    "bridge": {"type": "string", "pattern": "^[a-z0-9_-]{1,32}$"},
+    "sender": {"type": "string", "maxLength": 32, "pattern": "^[^\\u0000-\\u001f\\u007f]*$"},
+    "text": {"type": "string", "minLength": 1, "maxLength": 400},
+    "sent_at": {"type": "integer", "minimum": 0, "maximum": 4294967295, "description": "sender clock, unix s, 0 if unset"},
+    "heard_at": {"type": "integer", "minimum": 1, "maximum": 4294967295, "description": "origin station clock, unix s"},
+    "hops": {"type": "integer", "minimum": 0, "maximum": 255}
+  },
+  "additionalProperties": true
+}

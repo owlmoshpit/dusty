@@ -1,0 +1,24 @@
+#!/bin/sh
+# Refuse a push that adds identifying information: runs tools/privacy_check.py
+# over the commits being pushed (added lines + author/committer of each commit).
+# Enable with `make hooks` (git config core.hooksPath hooks).
+# Bypass for a false positive only after fixing tools/privacy_allow.txt.
+root=$(git rev-parse --show-toplevel) || exit 1
+status=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$local_sha" in *[!0]*) ;; *) continue ;; esac          # deleting a ref: nothing to scan
+  case "$remote_sha" in
+    *[!0]*)
+      if git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+        range="$remote_sha..$local_sha"
+      else
+        range="$local_sha"                                    # unknown remote tip: all unpushed commits
+      fi ;;
+    *) range="$local_sha" ;;                                  # new branch: everything not on a remote
+  esac
+  python3 "$root/tools/privacy_check.py" --range "$range" "$root" || status=1
+done
+if [ "$status" -ne 0 ]; then
+  echo "pre-push: privacy check failed; nothing was pushed" >&2
+fi
+exit $status

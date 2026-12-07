@@ -1,0 +1,60 @@
+{
+ "description": "MeshCore channel text 'Name: message' -> (sender, text); the sender is the text before the first ': ' if it is 1-32 characters without control characters",
+ "cases": [
+  {
+   "raw": "Bob: hi there",
+   "sender": "Bob",
+   "text": "hi there"
+  },
+  {
+   "raw": "no sender here",
+   "sender": "",
+   "text": "no sender here"
+  },
+  {
+   "raw": "Bob:no space",
+   "sender": "",
+   "text": "Bob:no space"
+  },
+  {
+   "raw": ": empty name",
+   "sender": "",
+   "text": ": empty name"
+  },
+  {
+   "raw": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA: x",
+   "sender": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "text": "x"
+  },
+  {
+   "raw": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA: x",
+   "sender": "",
+   "text": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA: x"
+  },
+  {
+   "raw": "Base: [bravo] Bob: hi",
+   "sender": "Base",
+   "text": "[bravo] Bob: hi"
+  },
+  {
+   "raw": "Bob: ",
+   "sender": "Bob",
+   "text": ""
+  },
+  {
+   "raw": "Jörg: grüß dich",
+   "sender": "Jörg",
+   "text": "grüß dich"
+  },
+  {
+   "raw": "Bo\tb: x",
+   "sender": "",
+   "text": "Bo\tb: x"
+  },
+  {
+   "raw": "Bob: a: b",
+   "sender": "Bob",
+   "text": "a: b"
+  }
+ ]
+}

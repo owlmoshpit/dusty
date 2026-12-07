@@ -1,0 +1,149 @@
+{
+ "description": "ts = sent_at, or heard_at - heard_at % 30 when sent_at == 0; id = sha256(origin|bridge|sender|ts|text)[:16]; ckey = sha256(sender|ts|text)[:16]; UTF-8, lowercase hex",
+ "cases": [
+  {
+   "description": "the plan's example",
+   "input": {
+    "origin": "bravo",
+    "bridge": "friends",
+    "sender": "Bob",
+    "text": "at the trailhead",
+    "sent_at": 1765100000,
+    "heard_at": 1765100002
+   },
+   "expect": {
+    "ts": 1765100000,
+    "id": "bde27a15ef51c986",
+    "ckey": "2f204fb281610fd5"
+   }
+  },
+  {
+   "description": "same message heard by alpha: same ckey, different id",
+   "input": {
+    "origin": "alpha",
+    "bridge": "friends",
+    "sender": "Bob",
+    "text": "at the trailhead",
+    "sent_at": 1765100000,
+    "heard_at": 1765100005
+   },
+   "expect": {
+    "ts": 1765100000,
+    "id": "b3e283622a35b96d",
+    "ckey": "2f204fb281610fd5"
+   }
+  },
+  {
+   "description": "sender clock unset: ts = heard_at floored to 30 s",
+   "input": {
+    "origin": "alpha",
+    "bridge": "friends",
+    "sender": "Ann",
+    "text": "clock unset",
+    "sent_at": 0,
+    "heard_at": 1765100017
+   },
+   "expect": {
+    "ts": 1765100010,
+    "id": "37025a425ce273fd",
+    "ckey": "f830e3341d6b5b1a"
+   }
+  },
+  {
+   "description": "sender clock unset, heard 22 s later in the same bucket: same ids",
+   "input": {
+    "origin": "alpha",
+    "bridge": "friends",
+    "sender": "Ann",
+    "text": "clock unset",
+    "sent_at": 0,
+    "heard_at": 1765100039
+   },
+   "expect": {
+    "ts": 1765100010,
+    "id": "37025a425ce273fd",
+    "ckey": "f830e3341d6b5b1a"
+   }
+  },
+  {
+   "description": "sender clock unset, next bucket: different ids",
+   "input": {
+    "origin": "alpha",
+    "bridge": "friends",
+    "sender": "Ann",
+    "text": "clock unset",
+    "sent_at": 0,
+    "heard_at": 1765100040
+   },
+   "expect": {
+    "ts": 1765100040,
+    "id": "e21234f849f2d525",
+    "ckey": "e5d0cadeecdfe403"
+   }
+  },
+  {
+   "description": "empty sender",
+   "input": {
+    "origin": "alpha",
+    "bridge": "friends",
+    "sender": "",
+    "text": "no prefix on this one",
+    "sent_at": 1765100100,
+    "heard_at": 1765100101
+   },
+   "expect": {
+    "ts": 1765100100,
+    "id": "fc12523ce2233933",
+    "ckey": "924f14f3ad1b23cc"
+   }
+  },
+  {
+   "description": "multi-byte sender and text",
+   "input": {
+    "origin": "alpha",
+    "bridge": "friends",
+    "sender": "Jörg",
+    "text": "grüß dich 👋",
+    "sent_at": 1765100200,
+    "heard_at": 1765100201
+   },
+   "expect": {
+    "ts": 1765100200,
+    "id": "4644da0545a8fab3",
+    "ckey": "adadeb64054902ea"
+   }
+  },
+  {
+   "description": "text with the separator character",
+   "input": {
+    "origin": "alpha",
+    "bridge": "friends",
+    "sender": "Bob",
+    "text": "a|b|c",
+    "sent_at": 1765100300,
+    "heard_at": 1765100301
+   },
+   "expect": {
+    "ts": 1765100300,
+    "id": "babc5f71acabffa7",
+    "ckey": "82a3c786af113c8d"
+   }
+  },
+  {
+   "description": "long multi-byte text",
+   "input": {
+    "origin": "bravo",
+    "bridge": "friends",
+    "sender": "Bob",
+    "text": "Grüße vom Pass 🏔 — wir sind um 14 Uhr am Sattel, Wasser reicht, Wetter hält. Grüße vom Pass 🏔 — wir sind um 14 Uhr am Sattel, Wasser reicht, Wetter hält. Grüße vom Pass 🏔 — wir sind um 14 Uhr am Sattel, Wasser reicht, Wetter hält.",
+    "sent_at": 1765100400,
+    "heard_at": 1765100400
+   },
+   "expect": {
+    "ts": 1765100400,
+    "id": "02fdcb0387d343b3",
+    "ckey": "4b375d2e0e171d37"
+   }
+  }
+ ]
+}

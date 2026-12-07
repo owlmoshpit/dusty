@@ -1,0 +1,21 @@
+{
+  "info": {"name": "BaseStation", "freq": 910.525, "bw": 62.5, "sf": 7, "cr": 5, "tx_power": 22,
+           "firmware": "fake"},
+  "channels": ["Public", "dusty", "Family"],
+  "events": [
+    {"type": "channel", "channel": "dusty", "sender": "Bob", "text": "hello from the fake radio",
+     "sender_timestamp": 1765000000, "path_len": 1, "after": 1.0},
+    {"type": "channel", "channel": "Family", "sender": "Ann", "text": "a view-only channel: never relayed",
+     "sender_timestamp": 1765000060, "path_len": 0, "after": 1.0},
+    {"type": "channel", "channel": "Public", "sender": "Cy", "text": "not listed in the config, so it stays home",
+     "sender_timestamp": 1765000090, "path_len": 2, "after": 1.0},
+    {"type": "channel", "channel": "dusty", "sender": "Ann", "text": "[bravo] typed to look relayed: never sent up",
+     "sender_timestamp": 1765000120, "path_len": 0, "after": 1.0},
+    {"type": "telemetry", "node": "GardenSensor",
+     "readings": [{"channel": 1, "type": "temperature", "value": 21.5}], "after": 1.0}
+  ],
+  "readings": {
+    "GardenSensor": [{"channel": 1, "type": "temperature", "value": 21.5},
+                     {"channel": 1, "type": "humidity", "value": 40.0}]
+  }
+}

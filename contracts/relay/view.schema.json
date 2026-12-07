@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dusty:relay:view:v1",
+  "title": "dusty view-only channel message, version 1",
+  "description": "Station -> viewers on dusty/v1/up/<net>/chan/<slug>. Never relayed or transmitted.",
+  "type": "object",
+  "required": ["v", "origin", "channel", "sender", "text", "sent_at", "heard_at"],
+  "properties": {
+    "v": {"const": 1},
+    "origin": {"type": "string", "pattern": "^[a-z0-9_-]{1,32}$"},
+    "channel": {"type": "string", "minLength": 1, "maxLength": 32},
+    "sender": {"type": "string", "maxLength": 32},
+    "text": {"type": "string", "minLength": 1, "maxLength": 400},
+    "sent_at": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+    "heard_at": {"type": "integer", "minimum": 1, "maximum": 4294967295},
+    "hops": {"type": "integer", "minimum": 0, "maximum": 255}
+  },
+  "additionalProperties": true
+}

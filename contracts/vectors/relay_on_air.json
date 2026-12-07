@@ -1,0 +1,56 @@
+{
+ "description": "format_on_air(env) = truncate_utf8('[origin] sender: text', 130); '[origin] text' when sender is empty",
+ "max_bytes": 130,
+ "cases": [
+  {
+   "description": "the plan's example",
+   "input": {
+    "origin": "bravo",
+    "sender": "Bob",
+    "text": "at the trailhead"
+   },
+   "expect": "[bravo] Bob: at the trailhead",
+   "expect_bytes": 29
+  },
+  {
+   "description": "empty sender",
+   "input": {
+    "origin": "bravo",
+    "sender": "",
+    "text": "at the trailhead"
+   },
+   "expect": "[bravo] at the trailhead",
+   "expect_bytes": 24
+  },
+  {
+   "description": "long multi-byte text is truncated and keeps the marker",
+   "input": {
+    "origin": "bravo",
+    "sender": "Bob",
+    "text": "Grüße vom Pass 🏔 — wir sind um 14 Uhr am Sattel, Wasser reicht, Wetter hält. Grüße vom Pass 🏔 — wir sind um 14 Uhr am Sattel, Wasser reicht, Wetter hält. Grüße vom Pass 🏔 — wir sind um 14 Uhr am Sattel, Wasser reicht, Wetter hält."
+   },
+   "expect": "[bravo] Bob: Grüße vom Pass 🏔 — wir sind um 14 Uhr am Sattel, Wasser reicht, Wetter hält. Grüße vom Pass 🏔 — wir ..",
+   "expect_bytes": 130
+  },
+  {
+   "description": "32-character origin",
+   "input": {
+    "origin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "sender": "Bob",
+    "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "expect": "[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa] Bob: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx..",
+   "expect_bytes": 130
+  },
+  {
+   "description": "text that already carries a marker is formatted as is",
+   "input": {
+    "origin": "alpha",
+    "sender": "Base",
+    "text": "[bravo] Bob: hi"
+   },
+   "expect": "[alpha] Base: [bravo] Bob: hi",
+   "expect_bytes": 29
+  }
+ ]
+}

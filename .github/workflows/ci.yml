@@ -1,0 +1,37 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Install
+        run: uv sync --frozen
+
+      - name: Unit, contract and simulation tests
+        run: uv run --frozen pytest -q -m "not integration and not hil"
+
+      - name: Broker image for the integration tests
+        # The test fixture never pulls; CI pulls once here. ubuntu-latest ships podman.
+        run: podman pull docker.io/library/eclipse-mosquitto:2
+
+      - name: Integration tests (podman mosquitto)
+        env:
+          DUSTY_REQUIRE_INTEGRATION: "1"   # a missing podman/image fails instead of skipping
+        run: uv run --frozen pytest -q -m integration
+
+      - name: Privacy check (built-in patterns; CI has no denylist)
+        run: |
+          python3 tools/privacy_check.py --no-denylist .
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            python3 tools/privacy_check.py --no-denylist --range "origin/${{ github.base_ref }}..HEAD" .
+          fi

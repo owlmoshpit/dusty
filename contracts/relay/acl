@@ -1,0 +1,24 @@
+# Reference ACL for a dusty relay broker (mosquitto acl_file format).
+#
+# Logins: one per network (username = network name), plus `relay` (the relay
+# daemon) and `viewer` (read-only). Adding a network never edits this file:
+# the %u patterns give each network login its own topics.
+#
+# Verified against eclipse-mosquitto 2.1.2 (tests/integration/test_broker_parity.py):
+# `pattern` lines apply to EVERY login, including `viewer`, so the two `deny`
+# lines are needed for the viewer to be truly read-only; deny entries win over
+# any grant.
+
+user relay
+topic readwrite dusty/v1/#
+
+user viewer
+topic read dusty/v1/up/#
+topic read dusty/v1/status/#
+topic deny dusty/v1/up/viewer/#
+topic deny dusty/v1/status/viewer
+
+pattern write dusty/v1/up/%u/#
+pattern write dusty/v1/status/%u
+pattern read dusty/v1/down/%u/#
+pattern read dusty/v1/notice/%u

@@ -1,0 +1,112 @@
+{
+ "description": "topic builders, parser and MQTT wildcard matching",
+ "build": [
+  {
+   "kind": "status",
+   "network": "alpha",
+   "name": "",
+   "topic": "dusty/v1/status/alpha"
+  },
+  {
+   "kind": "up_bridge",
+   "network": "alpha",
+   "name": "friends",
+   "topic": "dusty/v1/up/alpha/bridge/friends"
+  },
+  {
+   "kind": "up_chan",
+   "network": "alpha",
+   "name": "#Garden Pi/2",
+   "topic": "dusty/v1/up/alpha/chan/garden-pi-2"
+  },
+  {
+   "kind": "up_sensor",
+   "network": "alpha",
+   "name": "GardenSensor",
+   "topic": "dusty/v1/up/alpha/sensor/gardensensor"
+  },
+  {
+   "kind": "down_bridge",
+   "network": "bravo",
+   "name": "friends",
+   "topic": "dusty/v1/down/bravo/bridge/friends"
+  },
+  {
+   "kind": "notice",
+   "network": "bravo",
+   "name": "",
+   "topic": "dusty/v1/notice/bravo"
+  }
+ ],
+ "bad_network_names": [
+  "Alpha",
+  "a/b",
+  "+",
+  "#",
+  "",
+  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "relay",
+  "viewer",
+  "al pha",
+  "ä"
+ ],
+ "good_network_names": [
+  "alpha",
+  "a",
+  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "net-1",
+  "under_score",
+  "0"
+ ],
+ "parse_invalid": [
+  "dusty/v1/up/alpha/bridge/Friends",
+  "dusty/v2/status/alpha",
+  "dusty/v1/up/viewer/bridge/x",
+  "dusty/v1/status/alpha/x",
+  "dusty/v1/up/alpha",
+  "lora/alpha/status",
+  "dusty/v1/down/alpha/chan/x"
+ ],
+ "matches": [
+  {
+   "pattern": "a/#",
+   "topic": "a",
+   "match": true
+  },
+  {
+   "pattern": "a/#",
+   "topic": "a/b/c",
+   "match": true
+  },
+  {
+   "pattern": "a/+",
+   "topic": "a",
+   "match": false
+  },
+  {
+   "pattern": "+/b",
+   "topic": "a/b",
+   "match": true
+  },
+  {
+   "pattern": "#",
+   "topic": "$SYS/x",
+   "match": false
+  },
+  {
+   "pattern": "dusty/v1/down/+/bridge/+",
+   "topic": "dusty/v1/down/alpha/bridge/friends",
+   "match": true
+  },
+  {
+   "pattern": "dusty/v1/up/#",
+   "topic": "dusty/v1/upx/a",
+   "match": false
+  },
+  {
+   "pattern": "dusty/v1/status/+",
+   "topic": "dusty/v1/status/alpha/x",
+   "match": false
+  }
+ ]
+}

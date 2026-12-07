@@ -1,0 +1,70 @@
+{
+ "description": "marker regex ^\\[[a-z0-9_-]{1,32}\\] (note the trailing space)",
+ "regex": "^\\[[a-z0-9_-]{1,32}\\] ",
+ "cases": [
+  {
+   "text": "[bravo] Bob: hi",
+   "marker": true
+  },
+  {
+   "text": "[a] x",
+   "marker": true
+  },
+  {
+   "text": "[a-b_c9] x",
+   "marker": true
+  },
+  {
+   "text": "[bravo] ",
+   "marker": true
+  },
+  {
+   "text": "[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa] x",
+   "marker": true
+  },
+  {
+   "text": "[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa] x",
+   "marker": false
+  },
+  {
+   "text": "[Bravo] x",
+   "marker": false
+  },
+  {
+   "text": "[] x",
+   "marker": false
+  },
+  {
+   "text": "[bravo]x",
+   "marker": false
+  },
+  {
+   "text": " [bravo] x",
+   "marker": false
+  },
+  {
+   "text": "x [bravo] y",
+   "marker": false
+  },
+  {
+   "text": "[bra vo] x",
+   "marker": false
+  },
+  {
+   "text": "[bravo]",
+   "marker": false
+  },
+  {
+   "text": "bravo] x",
+   "marker": false
+  },
+  {
+   "text": "[bravo.x] y",
+   "marker": false
+  },
+  {
+   "text": "hello",
+   "marker": false
+  }
+ ]
+}

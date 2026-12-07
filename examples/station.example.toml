@@ -1,0 +1,66 @@
+# A dusty base station. Copy to ~/.config/dusty/station.toml (or run
+# `dusty station init`, which writes one for you) and edit.
+#
+# Secrets NEVER go in this file. The relay secret lives in
+# ~/.config/dusty/secrets.env (mode 0600) as DUSTY_RELAY_SECRET=..., written by
+# `dusty relay join <token>`, or in the environment. Keys whose names contain
+# password/secret/token are refused here.
+
+# Your network's public name: lowercase letters, digits, '-' or '_', at most 32.
+# It is shown to the other meshes ("[alpha] Bob: hi"), so use a pseudonym.
+# "relay" and "viewer" are reserved.
+network = "alpha"
+
+[station]
+db = ""                  # SQLite file; "" means ~/.local/state/dusty/station-<network>.db
+
+[radio]
+# The MeshCore USB companion radio. Use the stable /dev/serial/by-id/ path,
+# not /dev/ttyACM0 (that number can change between boots).
+serial_port = "/dev/serial/by-id/usb-EXAMPLE-if00"
+baudrate = 115200
+fake = ""                # a FakeRadio script (JSON) instead of the radio; relative to this file
+
+[relay]
+host = "hub.example.org" # "" runs the station without a relay (local only)
+port = 443
+transport = "websockets" # "websockets" (through the relay's web server) or "tcp"
+tls = true
+path = "/mqtt"           # WebSocket path on the relay
+ca_file = ""             # only for a relay with a self-signed certificate
+transmit = true          # false: receive-only; messages from the Internet are never transmitted
+
+# Channels to bridge with other meshes. A bridge is opt-in on both ends: the
+# relay operator must also list this network as a member of the bridge.
+[[bridge]]
+name = "friends"         # the bridge's name on the relay
+channel = "dusty"        # your radio's channel name (a private channel; see `dusty radio config`)
+allow_public = false     # bridging MeshCore's "Public" channel needs this set to true
+
+# Channels published read-only for viewers (`dusty watch`). Never transmitted
+# anywhere. Channels not listed here or under [[bridge]] stay home.
+[[view]]
+channel = "Family"
+
+# Sensor nodes to ask for readings (MeshCore telemetry), published read-only.
+[[sensor]]
+name = "GardenSensor"
+every_minutes = 30       # at least 5, to spare airtime
+password_env = ""        # name of a secrets.env key holding the node's login, if it needs one
+
+# What the Internet may cost your mesh. Defaults shown; see docs/design/interfaces.md.
+[limits]
+tx_per_hour = 12         # downlink transmissions per bridge per hour
+tx_burst = 4
+tx_min_interval_s = 5.0
+airtime_pct = 1.0        # percent of each hour, computed from your radio's own settings
+queue_max = 10
+max_age_s = 120.0        # older downlinks are dropped, never sent late
+tx_delay_s = 2.0         # wait (plus jitter) before transmitting, to spot overlapping meshes
+tx_jitter_s = 1.0
+heard_dedup_size = 1000
+own_tx_memory = 200
+own_tx_ttl_s = 600.0
+downlink_dedup_s = 3600.0
+overlap_window_s = 600.0
+max_on_air_bytes = 130

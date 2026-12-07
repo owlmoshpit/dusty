@@ -1,0 +1,3 @@
+# Exceptions to the built-in patterns of tools/privacy_check.py, one per line:
+# path-glob<TAB>regex<TAB>reason
+# The regex is searched in the offending line. Denylist hits cannot be allowed here.
