@@ -1,0 +1,33 @@
+<main id="main" class="wrap narrow">
+<h1>Relay status</h1>
+<p>Which networks are connected to this relay, and how many messages each has
+  passed. No message text and no radio names are shown here; only the public network
+  names.</p>
+
+<div id="status" data-endpoint="/api/status">
+  <p id="status-msg" class="status-msg" role="status">Loading the relay's status…</p>
+  <noscript>
+    <p class="status-msg">This page needs JavaScript to fetch the live status. The raw
+      data is served as JSON at <code>/api/status</code> on the relay's host.</p>
+  </noscript>
+  <div id="status-summary" class="status-summary" hidden></div>
+  <div class="table-wrap" id="status-table-wrap" hidden>
+    <table id="status-table">
+      <thead><tr id="status-head"><th scope="col">Network</th><th scope="col">State</th><th scope="col">Last change</th></tr></thead>
+      <tbody id="status-body"></tbody>
+    </table>
+  </div>
+  <p id="status-updated" class="muted" hidden></p>
+</div>
+
+<h2 id="what-this-shows">What this shows</h2>
+<ul>
+  <li><strong>Online</strong> means the network's base station is connected to the relay
+    right now. <strong>Offline</strong> means it disconnected, or lost its Internet
+    connection.</li>
+  <li>Counts are messages that passed through the relay, since the relay last started.</li>
+  <li>Your own station's details, including what it dropped and why, are in
+    <code>dusty station status</code> and <code>dusty relay status</code>.</li>
+</ul>
+</main>
+<script src="$js" defer></script>

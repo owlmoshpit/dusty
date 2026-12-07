@@ -1,0 +1,82 @@
+<main id="main">
+<section class="hero">
+  <div class="wrap">
+    <p class="eyebrow">MeshCore · LoRa · base stations · relay</p>
+    <h1>Link LoRa meshes<br>across the Internet.</h1>
+    <p class="lede">dusty sets up MeshCore radios, runs a base station next to your mesh,
+      and bridges one private channel with meshes in other places, with strict limits on
+      how much of your airtime the Internet may use.</p>
+
+    <div class="install" id="install">
+      <h2 class="install-title">Install</h2>
+      <pre><code>$install_cmd</code></pre>
+      <p>Linux (including Raspberry Pi OS 64-bit) and macOS; on Windows, use WSL. No
+        <code>sudo</code>. The installer is also at <a href="/install.sh">/install.sh</a>
+        on this site; read it first if you like.</p>
+    </div>
+  </div>
+</section>
+
+<section class="steps">
+  <div class="wrap">
+    <ol class="step-list">
+      <li>
+        <h2>Try it with no hardware</h2>
+        <pre><code>dusty sim demo</code></pre>
+        <p>Two simulated meshes and a relay, all on your computer. Watch a message go
+          from one mesh to the other and back.</p>
+        <p><a href="/guide/quickstart/">Quickstart</a></p>
+      </li>
+      <li>
+        <h2>Set up real radios</h2>
+        <pre><code>dusty doctor
+dusty setup</code></pre>
+        <p>Pick boards, flash MeshCore, set names and radio settings, and write your
+          base station's settings.</p>
+        <p><a href="/guide/hardware/">What to buy</a> · <a href="/boards/">Board list</a></p>
+      </li>
+      <li>
+        <h2>Join a relay</h2>
+        <pre><code>dusty relay join 'dusty1:…'</code></pre>
+        <p>With a join token from the relay operator, your mesh's <code>dusty</code>
+          channel talks to the other meshes on the same bridge.</p>
+        <p><a href="/guide/relay/">How the relay works</a></p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="explain">
+  <div class="wrap two-col">
+    <div>
+      <h2>The parts</h2>
+      <pre class="diagram" aria-label="Diagram: two meshes, each with a handheld, a repeater and a base radio on a base station computer; both base stations connect over the Internet to one relay.">  alpha's mesh                     bravo's mesh
+
+  handheld ── repeater ── base     base ── handheld
+                           │ USB     │ USB
+                     base station  base station
+                           └── Internet ──┘
+                                 relay</pre>
+      <p>A <strong>handheld</strong> pairs with the MeshCore phone app. A
+        <strong>repeater</strong> extends range. The <strong>base station</strong> is a
+        radio on an always-on computer, such as a Raspberry Pi. The <strong>relay</strong>
+        passes messages between base stations.</p>
+      <p><a href="/guide/">Read the guide</a></p>
+    </div>
+    <div>
+      <h2>What crosses the Internet</h2>
+      <ul class="rules">
+        <li>One private channel, <code>dusty</code>. The MeshCore <code>Public</code>
+          channel only if you turn it on.</li>
+        <li>Never direct messages.</li>
+        <li>Relayed messages are tagged with where they came from:
+          <code>[bravo] Bob: see you at six</code>.</li>
+        <li>Your station caps transmissions from the Internet: 12 an hour and 1 % of
+          airtime by default.</li>
+        <li>The relay operator can read bridged text. <a href="/guide/privacy/">Privacy</a></li>
+      </ul>
+      <p><a href="/status/">Relay status</a></p>
+    </div>
+  </div>
+</section>
+</main>

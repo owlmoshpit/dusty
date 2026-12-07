@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>$title</title>
+<meta name="description" content="$description">
+<link rel="stylesheet" href="$css">
+<link rel="icon" href="$icon" type="image/svg+xml">
+$head_extra
+</head>
+<body class="$body_class">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap masthead">
+    <a class="brand" href="/"><img src="$icon" alt="" width="26" height="26"> dusty</a>
+    <nav aria-label="Site"><ul class="nav">
+$nav
+    </ul></nav>
+  </div>
+</header>
+$main
+<footer class="site-footer">
+  <div class="wrap">
+    <p>dusty $version · MIT licensed · <a href="$repo">source on GitHub</a> ·
+      runs on <a href="https://github.com/meshcore-dev/MeshCore">MeshCore</a></p>
+    <p>The dusty family: <a href="$repo">dusty</a> (this tool),
+      <a href="https://github.com/wroscoe/dusty-cam">dusty-cam</a> (cameras),
+      <a href="https://github.com/wroscoe/dusty-hardware">dusty-hardware</a> (cases and boards),
+      <a href="https://github.com/wroscoe/dusty-skywatch">dusty-skywatch</a> (experimental).</p>
+  </div>
+</footer>
+</body>
+</html>
