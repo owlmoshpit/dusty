@@ -1,0 +1,337 @@
+# dusty board catalog. Hand-edited; the schema is in catalog/README.md.
+# Firmware files, URLs and hashes live in meshcore.lock.toml, which
+# tools/update_catalog.py generates from this file and the MeshCore releases.
+
+schema = 1
+
+# Flashing tools, run with `uvx <tool>@<version>` on first use.
+[tools]
+esptool = "5.7.0"
+adafruit_nrfutil = "0.5.3.post16"
+
+# What each role is for. `release` is the MeshCore release tag prefix
+# (<release>-v<version>), `asset` the middle part of the firmware file name
+# (<variant>_<asset>-v<version>-<build>...), and `config` how dusty configures it.
+[roles.companion-usb]
+title = "Base station (USB companion)"
+description = "Stays plugged into the computer that runs `dusty station`. The station talks to it over USB serial."
+release = "companion"
+asset = "companion_radio_usb"
+config = "companion"
+
+[roles.companion-ble]
+title = "Handheld (Bluetooth companion)"
+description = "Pairs with the MeshCore phone app over Bluetooth. Use it to read and send on the bridged channel."
+release = "companion"
+asset = "companion_radio_ble"
+config = "companion"
+
+[roles.repeater]
+title = "Repeater"
+description = "Extends the mesh. It has no channels and no app connection; it is set up over its USB text console."
+release = "repeater"
+asset = "repeater"
+config = "console"
+
+# Shown for every board.
+[common]
+gotchas = [
+  "Never power a radio without its antenna attached: transmitting into nothing can damage it.",
+  "Use a USB data cable. A charge-only cable powers the board but no serial port appears. Watch `dmesg -w` while plugging in: `error -71` or `error -110` means cable, hub or power trouble, not bad firmware.",
+  "Freshly flashed MeshCore boots on its built-in default radio settings (869.618 MHz in the upstream docs), not the US preset. Run `dusty radio config` before expecting traffic.",
+  "Always use the /dev/serial/by-id/... path. /dev/ttyACM0 and /dev/ttyUSB0 numbers change between plug-ins.",
+  "Close anything else using the port (meshcore-cli, the web flasher, a running station) first. dusty refuses a port another program has open.",
+]
+
+# ---------------------------------------------------------------------------
+# The three boards the dusty maintainers own. tested = true only after the
+# Phase 1 hardware session.
+
+[[board]]
+id = "heltec-v4"
+name = "Heltec WiFi LoRa 32 V4"
+vendor = "Heltec"
+mcu = "esp32-s3"
+radio = "SX1262"
+url = "https://heltec.org/project/wifi-lora-32-v4/"
+variant = "heltec_v4"
+roles = { companion-usb = "esptool", companion-ble = "esptool", repeater = "esptool" }
+tested = false
+notes = "Maintainers run one as a USB base station on MeshCore companion 1.17.0. Not yet run through dusty; tested becomes true after the Phase 1 hardware session."
+summary = "A good base station. ESP32-S3 with native USB, an OLED screen and an SX1262 with a LoRa front-end module. It needs a solid USB power source. There are two chip revisions, R2 and R8, which take different firmware (see heltec-v4-r8)."
+gotchas = [
+  "Plug it into a port on the computer itself or a powered hub. On an unpowered hub it can fail to enumerate after boot (dmesg: `device descriptor read/64, error -110`, then `error -71`) even though the screen shows MeshCore.",
+  "Two revisions exist. This entry is the ESP32-S3R2 (2 MB PSRAM). Boards with an ESP32-S3R8 (8 MB PSRAM) need heltec-v4-r8. Read the marking on the chip, or look for `Embedded PSRAM 2MB` or `8MB` in esptool's output when it connects.",
+  "Stop ModemManager before flashing (`sudo systemctl stop ModemManager`). It probes new serial ports and can upset esptool.",
+  "esptool has to leave download mode with `--after watchdog-reset`; a plain reset can leave the board stuck there. dusty adds this for you.",
+  "Opening the port with DTR/RTS asserted can reboot it into download mode. dusty's own console opens it with both lines off.",
+  "Every native-USB ESP32-S3 board shows up with the same name (Espressif USB JTAG/serial debug unit); only the serial number, the chip's MAC, differs. Use the full by-id path, and list your live base station in protected_ports.",
+  "Flashing erases the whole chip first, which wipes the node's identity (it gets a new key), contacts and channels. Use `--no-erase` to update a board you want to keep.",
+]
+
+[board.esptool]
+chip = "esp32s3"
+offset = "0x0"
+after = "watchdog-reset"
+
+[board.usb]
+vid_pid = ["303a:1001"]
+by_id = ["Espressif_USB_JTAG_serial_debug_unit"]
+source = "seen"
+
+[[board]]
+id = "heltec-t114"
+name = "Heltec Mesh Node T114"
+vendor = "Heltec"
+mcu = "nrf52840"
+radio = "SX1262"
+url = "https://heltec.org/project/mesh-node-t114/"
+variant = "Heltec_t114"
+roles = { companion-usb = "nrfutil", companion-ble = "nrfutil", repeater = "nrfutil" }
+tested = false
+notes = "Maintainers own one, the planned Phase 1b test station. It ran MeshCore companion 1.16.0 as a base station before. Not yet run through dusty."
+summary = "Low-power nRF52840 board with an optional colour screen. A good Bluetooth handheld or solar repeater, and it works as a USB base station. Battery life is much better than the ESP32 boards'."
+gotchas = [
+  "This entry is the build for the version with a screen. A T114 without one has its own MeshCore build (Heltec_t114_without_display), which is not in the catalog yet.",
+  "dusty flashes it over USB serial DFU with a 1200-baud touch. The board restarts into its bootloader, which shows up under a different USB name, so dusty passes the plain /dev/ttyACM device to adafruit-nrfutil rather than the by-id link.",
+  "UF2 alternative: double-press reset; a USB drive appears; copy the .uf2 file onto it (`dusty radio flash ... --uf2`).",
+  "DFU and UF2 updates keep the node's identity and settings.",
+  "Bluetooth companion: the default pairing PIN is 123456.",
+  "If the firmware will not answer at all, hold the user button within 8 seconds of boot to reach MeshCore's rescue console (MeshCore FAQ 6.7).",
+]
+
+[board.usb]
+vid_pid = ["239a:8029"]
+by_id = ["Heltec_HT-n5262"]
+source = "board-json"
+
+[[board]]
+id = "rak4631"
+name = "RAK WisBlock RAK4631"
+vendor = "RAKwireless"
+mcu = "nrf52840"
+radio = "SX1262"
+url = "https://docs.rakwireless.com/product-categories/wisblock/rak4631/overview/"
+variant = "RAK_4631"
+roles = { companion-usb = "nrfutil", companion-ble = "nrfutil", repeater = "nrfutil" }
+tested = false
+notes = "Maintainers run one as a repeater. It was updated 1.11.0 to 1.17.1 over USB serial DFU with the same adafruit-nrfutil command dusty builds, keeping its settings. Not yet run through dusty."
+summary = "Modular and low power: the RAK4631 core module sits on a WisBlock base board (RAK19007, RAK19003, RAK19026) with an external antenna connector. A favourite for solar repeaters. You need the base board, an antenna and an enclosure."
+gotchas = [
+  "The RAK4631 core module alone does nothing: it needs a WisBlock base board for USB and power.",
+  "MeshCore's DFU package needs SoftDevice S140 6.1.1, which the stock RAK4631 bootloader already has. The OTAFIX bootloader is only needed for over-the-air updates by Bluetooth.",
+  "A DFU update over USB serial takes about 30 seconds and keeps identity and settings.",
+  "Its clock can be years off after an update. `dusty radio config` sets it.",
+  "The default admin password for repeater firmware is `password`. Change it from the console (`dusty radio config --role repeater --set-admin-password`).",
+]
+
+[board.usb]
+vid_pid = ["239a:8029"]
+by_id = ["RAKwireless_WisCore_RAK4631_Board"]
+source = "seen"
+
+# ---------------------------------------------------------------------------
+# Other common MeshCore boards. Firmware assets confirmed in the pinned release;
+# nobody has run them through dusty yet.
+
+[[board]]
+id = "heltec-v4-r8"
+name = "Heltec WiFi LoRa 32 V4 (R8, 8 MB PSRAM)"
+vendor = "Heltec"
+mcu = "esp32-s3"
+radio = "SX1262"
+url = "https://heltec.org/project/wifi-lora-32-v4/"
+variant = "heltec_v4_r8"
+roles = { companion-usb = "esptool", companion-ble = "esptool", repeater = "esptool" }
+tested = false
+notes = "Not tested. MeshCore builds it separately from the R2 V4 (variant heltec_v4_r8)."
+summary = "The same board as heltec-v4 with an ESP32-S3R8 chip (8 MB PSRAM). Everything said about heltec-v4 applies; only the firmware file differs."
+gotchas = [
+  "Check the chip marking (ESP32-S3R8) or esptool's `Embedded PSRAM 8MB` line before choosing this entry. The R2 board takes heltec-v4.",
+  "Same USB name as heltec-v4 and every other native-USB ESP32-S3 board, so dusty cannot tell them apart by name.",
+  "Same power, ModemManager and watchdog-reset notes as heltec-v4.",
+  "Flashing erases the whole chip first (new identity). Use `--no-erase` to keep it.",
+]
+
+[board.esptool]
+chip = "esp32s3"
+offset = "0x0"
+after = "watchdog-reset"
+
+[board.usb]
+vid_pid = ["303a:1001"]
+by_id = ["Espressif_USB_JTAG_serial_debug_unit"]
+source = "board-json"
+
+[[board]]
+id = "heltec-v3"
+name = "Heltec WiFi LoRa 32 V3"
+vendor = "Heltec"
+mcu = "esp32-s3"
+radio = "SX1262"
+url = "https://heltec.org/project/wifi-lora-32-v3/"
+variant = "Heltec_v3"
+roles = { companion-usb = "esptool", companion-ble = "esptool", repeater = "esptool" }
+tested = false
+notes = "Not tested."
+summary = "The cheapest widely available MeshCore board and a fine USB base station. Its Bluetooth antenna is a tiny coil, so it makes a poor phone handheld. Superseded by the V4."
+gotchas = [
+  "USB goes through a CP2102 USB-to-UART bridge, so the port is usually /dev/ttyUSB0. On Ubuntu, brltty can grab the port; `dusty doctor` checks for it.",
+  "Bluetooth range is only a few feet with the stock coil antenna (MeshCore FAQ 6.6).",
+  "If esptool cannot connect, hold the PRG (BOOT) button while pressing RST, then try again.",
+  "Flashing erases the whole chip first (new identity). Use `--no-erase` to keep it.",
+]
+
+[board.esptool]
+chip = "esp32s3"
+offset = "0x0"
+after = "hard-reset"
+
+[board.usb]
+vid_pid = ["10c4:ea60"]
+by_id = ["CP2102_USB_to_UART_Bridge_Controller"]
+source = "bridge-chip"
+
+[[board]]
+id = "xiao-nrf52840"
+name = "Seeed XIAO nRF52840 + Wio-SX1262 kit"
+vendor = "Seeed Studio"
+mcu = "nrf52840"
+radio = "SX1262"
+url = "https://www.seeedstudio.com/XIAO-nRF52840-Wio-SX1262-Kit-for-Meshtastic-p-6400.html"
+variant = "Xiao_nrf52"
+roles = { companion-usb = "nrfutil", companion-ble = "nrfutil", repeater = "nrfutil" }
+tested = false
+notes = "Not tested."
+summary = "Tiny and cheap nRF52840 kit with no screen. Very low power, so it suits a small solar repeater or a pocket Bluetooth companion. You add the antenna and battery yourself."
+gotchas = [
+  "No screen and no buttons beyond reset, so you cannot see whether it works without a computer or the phone app.",
+  "Double-press reset for the UF2 bootloader drive.",
+  "Solder the battery leads carefully: the XIAO charges a LiPo directly from USB.",
+]
+
+[board.usb]
+vid_pid = ["2886:8044"]
+by_id = ["Seeed_Studio_XIAO_nRF52840"]
+source = "board-json"
+
+[[board]]
+id = "wio-tracker-l1"
+name = "Seeed Wio Tracker L1"
+vendor = "Seeed Studio"
+mcu = "nrf52840"
+radio = "SX1262"
+url = "https://wiki.seeedstudio.com/wio_tracker_l1_node/"
+variant = "WioTrackerL1"
+roles = { companion-usb = "nrfutil", companion-ble = "nrfutil", repeater = "nrfutil" }
+tested = false
+notes = "Not tested. MeshCore also builds an e-ink version (WioTrackerL1Eink) and a 1 W version (WioTrackerL1-1W), which are not in the catalog."
+summary = "nRF52840 handheld with GPS, a small OLED and a D-pad. A good Bluetooth handheld with long battery life."
+gotchas = [
+  "This entry is the OLED version. The e-ink and 1 W versions take different firmware.",
+  "For Bluetooth OTA updates MeshCore recommends the OTAFIX bootloader (FAQ 7.1.1). USB serial DFU works without it.",
+]
+
+[board.usb]
+vid_pid = ["2886:1667"]
+by_id = ["Seeed_Studio_Seeed_Wio_Tracker_L1"]
+source = "board-json"
+
+[[board]]
+id = "rak-wismesh-tag"
+name = "RAK WisMesh Tag"
+vendor = "RAKwireless"
+mcu = "nrf52840"
+radio = "SX1262"
+url = "https://docs.rakwireless.com/product-categories/meshtastic/wismesh-tag/overview/"
+variant = "RAK_WisMesh_Tag"
+roles = { companion-usb = "nrfutil", companion-ble = "nrfutil", repeater = "nrfutil" }
+tested = false
+notes = "Not tested."
+summary = "A sealed nRF52840 tracker tag with GPS and a built-in battery. A rugged Bluetooth handheld. Too closed-up to make a good base station."
+gotchas = [
+  "Over USB it uses the same identity strings as a RAK4631, so dusty lists both as possible matches.",
+]
+
+[board.usb]
+vid_pid = ["239a:8029"]
+by_id = ["RAKwireless_WisCore_RAK4631_Board"]
+source = "board-json"
+
+[[board]]
+id = "t1000e"
+name = "Seeed SenseCAP T1000-E"
+vendor = "Seeed Studio"
+mcu = "nrf52840"
+radio = "LR1110"
+url = "https://www.seeedstudio.com/SenseCAP-Card-Tracker-T1000-E-for-Meshtastic-p-5913.html"
+variant = "t1000e"
+roles = { companion-usb = "nrfutil", companion-ble = "nrfutil", repeater = "nrfutil" }
+tested = false
+notes = "Not tested."
+summary = "Credit-card-sized sealed tracker with GPS and a battery. A pocket Bluetooth handheld. There is no antenna connector, so range is modest."
+gotchas = [
+  "USB goes through a magnetic pogo-pin cable; a loose cable looks like a dead board.",
+  "If DFU over serial fails, use the UF2 drive or the steps on flasher.meshcore.io.",
+]
+
+[board.usb]
+vid_pid = ["239a:8029"]
+by_id = ["Seeed_Studio_T1000-E"]
+source = "board-json"
+
+[[board]]
+id = "t-deck"
+name = "LilyGo T-Deck"
+vendor = "LilyGo"
+mcu = "esp32-s3"
+radio = "SX1262"
+url = "https://lilygo.cc/products/t-deck"
+variant = "LilyGo_TDeck"
+roles = { companion-usb = "esptool", companion-ble = "esptool", repeater = "esptool" }
+tested = false
+notes = "Not tested."
+summary = "ESP32-S3 handheld with a keyboard, screen and trackball. MeshCore's standalone T-Deck firmware is a separate product; these open companion builds turn it into a radio for the phone app or a computer. Expensive for a base station."
+gotchas = [
+  "To enter download mode: switch it off, connect USB, hold the trackball down, switch it on, then release (MeshCore FAQ 4.2).",
+  "Same USB name as other native-USB ESP32-S3 boards.",
+  "Flashing erases the whole chip first (new identity). Use `--no-erase` to keep it.",
+]
+
+[board.esptool]
+chip = "esp32s3"
+offset = "0x0"
+after = "watchdog-reset"
+
+[board.usb]
+vid_pid = ["303a:1001"]
+by_id = ["Espressif_USB_JTAG_serial_debug_unit"]
+source = "board-json"
+
+[[board]]
+id = "t-beam"
+name = "LilyGo T-Beam (SX1262)"
+vendor = "LilyGo"
+mcu = "esp32"
+radio = "SX1262"
+url = "https://lilygo.cc/products/t-beam"
+variant = "Tbeam_SX1262"
+roles = { companion-ble = "esptool", repeater = "esptool" }
+tested = false
+notes = "Not tested. MeshCore 1.19.0 has no USB companion build for it, so it cannot be a dusty base station."
+summary = "Classic ESP32 with GPS and an 18650 battery holder. A Bluetooth handheld or a repeater, but not a base station: MeshCore ships no USB companion firmware for it."
+gotchas = [
+  "Only for the SX1262 version. T-Beams with an SX1276 radio need MeshCore's Tbeam_SX1276 build, which is not in the catalog.",
+  "USB goes through a CP2104 (v1.1) or CH9102 (v1.2) bridge; the port is /dev/ttyUSB0 or /dev/ttyACM0. brltty can grab CH9102 ports on Ubuntu.",
+  "Flashing erases the whole chip first (new identity). Use `--no-erase` to keep it.",
+]
+
+[board.esptool]
+chip = "esp32"
+offset = "0x0"
+after = "hard-reset"
+
+[board.usb]
+vid_pid = ["10c4:ea60", "1a86:55d4"]
+by_id = ["CP2104_USB_to_UART_Bridge_Controller", "USB_Single_Serial"]
+source = "bridge-chip"
