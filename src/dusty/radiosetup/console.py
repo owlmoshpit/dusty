@@ -62,6 +62,23 @@ class PySerialLink:
         s.rts = False
         s.open()
         self._s = s
+        from .ports import boot_wait_s
+        wait = boot_wait_s(port)
+        if wait > 0.5:
+            self._wait_for_boot(wait)
+
+    def _wait_for_boot(self, wait: float, quiet: float = 1.0) -> None:
+        """The board rebooted when we opened it: read its boot log until it has been
+        quiet for ``quiet`` seconds (at least ``wait`` s, at most ``wait + 4`` s)."""
+        start = last = time.monotonic()
+        while True:
+            now = time.monotonic()
+            if self._s.read(4096):
+                last = now
+            if now - start >= wait and now - last >= quiet:
+                return
+            if now - start >= wait + 4:
+                return
 
     def write(self, data: bytes) -> None:
         self._s.write(data)

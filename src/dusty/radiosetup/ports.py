@@ -93,6 +93,32 @@ def usb_vid_pid(device: str | Path, sys_root: str | Path = SYS_ROOT) -> str | No
     return None
 
 
+# USB-to-UART bridge chips (CP210x, CH34x/CH9102, FTDI, PL2303). On ESP32 boards they
+# drive the auto-reset circuit, and Linux raises DTR/RTS for a moment when the tty is
+# opened, before pyserial can lower them: the board reboots on every open. Seen on a
+# Heltec V3 (CP2102): the boot log takes about 3 s, and a command sent earlier is lost.
+# Native-USB boards (ESP32-S3 USB-JTAG, nRF52) do not reset on open.
+BRIDGE_VIDS = frozenset({"10c4", "1a86", "0403", "067b"})
+BRIDGE_BOOT_WAIT_S = 4.0
+DEFAULT_OPEN_WAIT_S = 0.1     # meshcore's own default cx_dly
+
+
+def boot_wait_s(port: str | Path, sys_root: str | Path = SYS_ROOT, env: dict | None = None) -> float:
+    """Seconds to wait after opening ``port`` before talking to the firmware.
+
+    ``DUSTY_BOOT_WAIT`` (seconds) overrides the guess."""
+    env = os.environ if env is None else env
+    if env.get("DUSTY_BOOT_WAIT"):
+        try:
+            return max(0.0, float(env["DUSTY_BOOT_WAIT"]))
+        except ValueError:
+            pass
+    vid = usb_vid_pid(_realpath(port), sys_root)
+    if vid and vid.split(":")[0] in BRIDGE_VIDS:
+        return BRIDGE_BOOT_WAIT_S
+    return DEFAULT_OPEN_WAIT_S
+
+
 def list_ports(by_id_dir: str | Path = BY_ID_DIR, sys_root: str | Path = SYS_ROOT) -> list[SerialPort]:
     """Every ``/dev/serial/by-id`` entry, sorted by name. Missing directory -> []."""
     d = Path(by_id_dir)

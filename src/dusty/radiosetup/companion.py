@@ -98,8 +98,10 @@ def share_url(channel: str, secret: bytes) -> str:
 async def connect(port: str, baudrate: int = 115200, timeout: float = 10.0):
     """Open the companion. The caller must have run ``ports.check_port`` first."""
     import meshcore
+    from .ports import boot_wait_s
     mc = await meshcore.MeshCore.create_serial(port, baudrate, only_error=True,
-                                               default_timeout=timeout)
+                                               default_timeout=timeout,
+                                               cx_dly=boot_wait_s(port))
     if mc is None:
         raise RadioError(f"no answer from a MeshCore companion on {port}. Is it a companion "
                          "(not a repeater), and is the firmware running?")
