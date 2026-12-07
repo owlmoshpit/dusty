@@ -92,7 +92,7 @@ BUILTINS: List[Rule] = [
     ("home-path", re.compile(r"/hom[e]/(?!(?:user|username|runner|example|you|pi|ubuntu)\b)[a-z_][a-z0-9_-]*"),
      None),
     ("code-path", re.compile(r"~/[c]ode\b"), None),
-    ("email", re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"), _email_not_allowed),
+    ("email", re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![A-Za-z0-9-])"), _email_not_allowed),
     ("lat-lon", re.compile(r"(?<![\w.])(?P<lat>-?\d{1,2}\.\d{4,})\s*,\s*(?P<lon>-?\d{1,3}\.\d{4,})(?![\w.])"),
      _plausible_latlon),
     ("lat-lon", re.compile(r"\b(?:lat|latitude|lon|lng|longitude)\b[\"']?\s*[:=]\s*-?\d{1,3}\.\d{3,}", re.I),

@@ -97,7 +97,7 @@ POSITIVE = {
     "lat-lon": "at -40.1234, " + "-120.5678",
 }
 NEGATIVE = [
-    "/dev/serial/by-id/usb-EXAMPLE-if00", "sha256:" + "ab" * 32, 'sha256 = "' + "cd" * 32 + '"',
+    "uvx adafruit-nrfutil" + "@" + "0.5.3.post16 dfu", "esptool" + "@" + "5.7.0", "/dev/serial/by-id/usb-EXAMPLE-if00", "sha256:" + "ab" * 32, 'sha256 = "' + "cd" * 32 + '"',
     "you" + "@" + "example.org", "git" + "@" + "github.com:org/repo.git",
     "123+name" + "@" + "users.noreply.github.com", "GitHub <noreply" + "@" + "github.com>", "910.525, 62.5", "0.1234, 0.5678", "/home/user/x",
     "/home/<user>", "12:34:56", "2026-12-07", "100.63.1.1", "100.128.0.1", "ab" * 31, "lat = 43",
