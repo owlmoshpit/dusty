@@ -113,6 +113,27 @@ def check_catalog() -> Check:
                  + (f" (fallback {lock.fallback})" if lock.fallback else ""))
 
 
+def permission_fix(device: str) -> str:
+    """What to do about a port we cannot open, naming the group that owns it.
+
+    Some machines give USB-UART bridges (CP2102 ...) to ``plugdev`` rather than
+    ``dialout``, e.g. through a hardware-wallet udev rule (seen 2026-12-07)."""
+    try:
+        group = grp.getgrgid(os.stat(device).st_gid).gr_name
+    except (OSError, KeyError):
+        return "join the dialout group (see serial access above)"
+    user = pwd.getpwuid(os.getuid()).pw_name
+    try:
+        members = grp.getgrnam(group).gr_mem
+    except KeyError:
+        members = []
+    if user in members:
+        return (f"the port belongs to group {group!r}; you are in it, but this session "
+                f"started before you joined: log in again, or run dusty under `sg {group} -c ...`")
+    return (f"the port belongs to group {group!r}: sudo usermod -aG {group} {user}, "
+            "then log in again")
+
+
 def check_ports(env: P.PortEnv | None = None, catalog=None) -> list[Check]:
     env = env or P.PortEnv()
     found = P.list_ports(env.by_id_dir, env.sys_root)
@@ -144,7 +165,7 @@ def check_ports(env: P.PortEnv | None = None, catalog=None) -> list[Check]:
             continue
         if not os.access(sp.device, os.R_OK | os.W_OK):
             out.append(Check(FAIL, f"port {sp.path}", f"no read/write permission on {sp.device} "
-                             f"({ident})", "join the dialout group (see serial access above)"))
+                             f"({ident})", permission_fix(sp.device)))
             continue
         out.append(Check(OK, f"port {sp.path}", f"free ({ident})"))
     for p in protected:

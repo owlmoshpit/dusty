@@ -107,3 +107,26 @@ def test_cli_doctor_opens_nothing(world, no_device_open, monkeypatch, capsys):
     cli.main(["doctor"])
     out = capsys.readouterr().out
     assert f"WARN  port {link}" in out and "fix: dusty refuses ports in use" in out
+
+
+def test_permission_fix_names_the_ports_own_group(monkeypatch, tmp_path):
+    """A CP2102 port owned by plugdev (hardware-wallet udev rule), not dialout."""
+    import grp as _grp
+    import os as _os
+    import pwd as _pwd
+    from types import SimpleNamespace
+
+    from dusty.radiosetup import doctor as D
+
+    dev = tmp_path / "ttyUSB0"
+    dev.write_text("")
+    real_stat = _os.stat
+    monkeypatch.setattr(D.os, "stat", lambda p, *a, **k: SimpleNamespace(st_gid=46) if str(p) == str(dev) else real_stat(p, *a, **k))
+    monkeypatch.setattr(D.os, "getuid", lambda: 1234)
+    monkeypatch.setattr(D.pwd, "getpwuid", lambda uid: SimpleNamespace(pw_name="me"))
+    monkeypatch.setattr(D.grp, "getgrgid", lambda gid: SimpleNamespace(gr_name="plugdev"))
+    monkeypatch.setattr(D.grp, "getgrnam", lambda name: SimpleNamespace(gr_mem=["someone"]))
+    assert "sudo usermod -aG plugdev me" in D.permission_fix(str(dev))
+    monkeypatch.setattr(D.grp, "getgrnam", lambda name: SimpleNamespace(gr_mem=["me"]))
+    assert "log in again, or run dusty under `sg plugdev" in D.permission_fix(str(dev))
+    del _grp, _os, _pwd

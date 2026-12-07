@@ -65,9 +65,6 @@ async def open_serial(port: str, **kwargs) -> Any:
     """The default factory: ``meshcore.MeshCore.create_serial``. Opens the port."""
     from meshcore import MeshCore
 
-    from dusty.radiosetup.ports import boot_wait_s
-
-    kwargs.setdefault("cx_dly", boot_wait_s(port))   # boards that reboot on open
     return await MeshCore.create_serial(port, **kwargs)
 
 

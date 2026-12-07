@@ -172,14 +172,16 @@ radio = "SX1262"
 url = "https://heltec.org/project/wifi-lora-32-v3/"
 variant = "Heltec_v3"
 roles = { companion-usb = "esptool", companion-ble = "esptool", repeater = "esptool" }
-tested = false
-notes = "Not tested."
+tested = true
+notes = "Tested 2026-12-07 with dusty: flash companion-usb 1.19.0, radio config/info, station run both ways through a local relay, and two-way interop with a MeshCore 1.17 V4 on the same mesh. A 130-byte line was accepted."
 summary = "The cheapest widely available MeshCore board and a fine USB base station. Its Bluetooth antenna is a tiny coil, so it makes a poor phone handheld. Superseded by the V4."
 gotchas = [
   "USB goes through a CP2102 USB-to-UART bridge, so the port is usually /dev/ttyUSB0. On Ubuntu, brltty can grab the port; `dusty doctor` checks for it.",
   "Bluetooth range is only a few feet with the stock coil antenna (MeshCore FAQ 6.6).",
   "If esptool cannot connect, hold the PRG (BOOT) button while pressing RST, then try again.",
   "Flashing erases the whole chip first (new identity). Use `--no-erase` to keep it.",
+  "Some Linux machines give CP2102 ports to the `plugdev` group (for example a hardware-wallet udev rule), not `dialout`. If `dusty doctor` says there is no read/write permission, add yourself to the group it names and log in again.",
+  "Opening the port can reboot the board (the CP2102 drives its reset line). dusty waits for the boot log before talking to a repeater console.",
 ]
 
 [board.esptool]

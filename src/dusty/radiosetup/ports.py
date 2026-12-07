@@ -94,9 +94,10 @@ def usb_vid_pid(device: str | Path, sys_root: str | Path = SYS_ROOT) -> str | No
 
 
 # USB-to-UART bridge chips (CP210x, CH34x/CH9102, FTDI, PL2303). On ESP32 boards they
-# drive the auto-reset circuit, and Linux raises DTR/RTS for a moment when the tty is
-# opened, before pyserial can lower them: the board reboots on every open. Seen on a
-# Heltec V3 (CP2102): the boot log takes about 3 s, and a command sent earlier is lost.
+# drive the auto-reset circuit. Seen on a Heltec V3 (CP2102), 2026-12-07: when the
+# repeater console opens the port with DTR and RTS lowered, the board reboots, and a
+# command sent during the ~3 s boot log is lost. (The meshcore library leaves DTR up
+# and the same board does not reset; its ``cx_dly`` argument is unused in 2.3.8.)
 # Native-USB boards (ESP32-S3 USB-JTAG, nRF52) do not reset on open.
 BRIDGE_VIDS = frozenset({"10c4", "1a86", "0403", "067b"})
 BRIDGE_BOOT_WAIT_S = 4.0
