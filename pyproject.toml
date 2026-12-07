@@ -37,6 +37,8 @@ packages = ["src/dusty"]
 # private relay) can read them: dusty.contracts_dir() finds them.
 [tool.hatch.build.targets.wheel.force-include]
 "contracts" = "dusty/_contracts"
+"catalog" = "dusty/_catalog"
+"docs/guide" = "dusty/_guide"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
