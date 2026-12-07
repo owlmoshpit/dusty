@@ -111,11 +111,10 @@ this file; they live in `~/.config/dusty/secrets.env` (readable only by you).
 ## 5. Try the station without the radio
 
 The station can replay a script of pretend radio events instead of using the radio.
-Do step 4 first (the station needs its `station.toml`), then:
+dusty comes with one. Do step 4 first (the station needs its `station.toml`), then:
 
 ```sh
-curl -LsSfO https://raw.githubusercontent.com/wroscoe/dusty/main/examples/demo.fake.json
-dusty station run --fake demo.fake.json
+dusty station run --fake demo
 ```
 
 The fake radio has the `us` settings and hears four channel messages, one second
@@ -138,7 +137,7 @@ channel = "dusty"
 channel = "Family"
 ```
 
-Run `dusty station run --fake demo.fake.json` again. Now the message on `dusty` goes
+Run `dusty station run --fake demo` again. Now the message on `dusty` goes
 up the bridge, the one on `Family` is published read-only, the one on `Public` stays
 home, and the one that starts with `[bravo] ` (made to look as if it had come from
 another mesh) is dropped: the status shows `sent up bridge 1, view 1` and

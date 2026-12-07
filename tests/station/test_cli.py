@@ -110,6 +110,25 @@ def test_join_writes_config_and_a_0600_secret(isolated_dirs, capsys):
     assert "at most 12 transmissions per hour" in out.out
 
 
+def test_join_reads_the_token_from_stdin(monkeypatch, capsys):
+    monkeypatch.setattr("sys.stdin", io.StringIO(TOKEN + "\n"))
+    assert cli.main(["relay", "join", "-", "--channel", "dusty"]) == 0
+    out = capsys.readouterr()
+    assert SECRET not in out.out + out.err
+    assert config.get_secret(config.SECRET_RELAY) == SECRET
+    assert config.load(config.station_config_path()).network == "alpha"
+
+
+@pytest.mark.parametrize("stdin", ["", "\n", f"dusty1:hub.example.org:Bad Net:{SECRET}\n"])
+def test_join_from_stdin_refuses_empty_or_bad_input_without_echoing(monkeypatch, capsys, stdin):
+    monkeypatch.setattr("sys.stdin", io.StringIO(stdin))
+    assert cli.main(["relay", "join", "-"]) == 2
+    out = capsys.readouterr()
+    assert SECRET not in out.out + out.err
+    assert not config.station_config_path().exists()
+    assert config.get_secret(config.SECRET_RELAY) == ""
+
+
 def test_join_options(capsys):
     token = f"dusty1:127.0.0.1:18883:bravo:{SECRET}"
     assert cli.main(["relay", "join", token, "--channel", "hikers", "--bridge", "trail",
@@ -199,6 +218,27 @@ def test_run_refuses_without_a_port_or_fake(serial_dir, capsys):
     assert cli.main(["station", "init", "--network", "alpha", "--serial-dir", str(serial_dir)]) == 0
     assert cli.main(["station", "run"]) == 2
     assert "--fake" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("argv,expected", [
+    (["--fake"], "bundled"), (["--fake", "demo"], "bundled"), (["--fake", "PATH"], "path")])
+def test_run_fake_demo_uses_the_bundled_script(serial_dir, tmp_path, monkeypatch, argv, expected):
+    import dusty
+    from dusty.radio.fake import FakeRadio
+    script = tmp_path / "mine.fake.json"
+    script.write_text((dusty.examples_dir() / "demo.fake.json").read_text())
+    argv = [str(script) if a == "PATH" else a for a in argv]
+    seen = []
+
+    def from_file(path, **kw):
+        seen.append(Path(path))
+        raise ValueError("stop here")          # the radio choice is all this test needs
+
+    monkeypatch.setattr(FakeRadio, "from_file", staticmethod(from_file))
+    assert cli.main(["station", "init", "--network", "alpha", "--serial-dir", str(serial_dir)]) == 0
+    assert cli.main(["station", "run", *argv]) == 2
+    want = dusty.examples_dir() / "demo.fake.json" if expected == "bundled" else script
+    assert seen == [want] and want.is_file()
 
 
 def test_run_with_a_relay_needs_the_secret(capsys):

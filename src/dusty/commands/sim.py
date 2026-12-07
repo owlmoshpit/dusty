@@ -11,12 +11,12 @@ TOKEN_ENV = "DUSTY_SIM_TOKEN"
 
 
 def register(subparsers) -> None:
-    sub = group(subparsers, "sim", "simulated meshes talking through a relay (no hardware)")
+    sub = group(subparsers, "sim", "simulated meshes and base stations (no hardware)")
 
     p = sub.add_parser(
         "demo", help="two simulated meshes and a scripted conversation",
         description="Two simulated meshes, alpha and bravo, each with a base station and two "
-                    "handheld users, linked through a small in-process forwarder. A scripted "
+                    "handheld users, linked by a demo forwarder in this process. A scripted "
                     "conversation plays out on a simulated clock and is printed as a timeline: "
                     "who said what, where it was heard, what crossed, and what stayed home and why.")
     p.add_argument("--seed", default="1", help="random seed (same seed, same timeline; default 1)")

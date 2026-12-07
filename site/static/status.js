@@ -1,10 +1,10 @@
-// dusty relay status page. Reads the relay's /api/status and shows which networks
-// are online and their message counts. It accepts a few shapes, because the relay
-// (a separate, private service) may add fields over time:
-//   {"networks": [{"name": "alpha", "state": "online", "at": 1765100000, "up": 3, ...}]}
-//   {"networks": {"alpha": {"state": "online", ...}}}
-//   {"networks": {"alpha": {"status": {"state": "online", "at": ...}, "counts": {...}}}}
-// It only ever writes text into the page (no HTML from the server).
+// dusty relay status page. Reads the relay's /api/status, whose shape is
+// contracts/relay/api-status.example.json (the relay's tests and this site's tests
+// both check against that file):
+//   {"v": 1, "at": ..., "networks": [{"name": "alpha", "state": "online", "radio": "up",
+//     "last_seen": ..., "since": ..., "bridges": [...], "counts": {"up": 3, ...}}], ...}
+// A missing or odd field shows as a blank; other fields are ignored. It only ever
+// writes text into the page (no HTML from the server).
 (function () {
   "use strict";
   var root = document.getElementById("status");
@@ -16,46 +16,29 @@
   var head = document.getElementById("status-head");
   var body = document.getElementById("status-body");
   var updated = document.getElementById("status-updated");
-  var TIME_KEYS = ["at", "since", "last_seen", "last_change", "updated", "updated_at", "changed_at"];
-  var NESTED = ["counts", "count", "messages", "stats", "counters"];
 
   function isObj(v) { return v !== null && typeof v === "object" && !Array.isArray(v); }
+  function num(v) { return typeof v === "number" && isFinite(v) ? v : null; }
 
-  function flatten(name, raw) {
-    var n = { name: name, state: "", at: null, counts: {} };
-    var src = isObj(raw) ? raw : { state: raw };
-    var status = isObj(src.status) ? src.status : null;
-    n.state = String((status && status.state) || src.state ||
-      (typeof src.status === "string" ? src.status : "") ||
-      (src.online === true ? "online" : src.online === false ? "offline" : "unknown"));
-    if (status && status.radio) n.radio = String(status.radio);
-    else if (typeof src.radio === "string") n.radio = src.radio;
-    TIME_KEYS.forEach(function (k) {
-      var v = (status && status[k]) || src[k];
-      if (n.at === null && typeof v === "number" && v > 0) n.at = v;
-    });
-    function take(obj) {
-      Object.keys(obj).forEach(function (k) {
-        if (typeof obj[k] === "number" && TIME_KEYS.indexOf(k) < 0 && k !== "v") n.counts[k] = obj[k];
+  function readNetwork(n) {
+    var counts = {};
+    if (isObj(n.counts)) {
+      Object.keys(n.counts).forEach(function (k) {
+        if (num(n.counts[k]) !== null) counts[k] = n.counts[k];
       });
     }
-    take(src);
-    NESTED.forEach(function (k) { if (isObj(src[k])) take(src[k]); });
-    return n;
+    return {
+      name: typeof n.name === "string" ? n.name : "?",
+      state: n.state === "online" || n.state === "offline" ? n.state : "unknown",
+      radio: typeof n.radio === "string" ? n.radio : "",
+      since: num(n.since),
+      counts: counts
+    };
   }
 
-  function normalise(data) {
-    var nets = isObj(data) && "networks" in data ? data.networks : data;
-    var out = [];
-    if (Array.isArray(nets)) {
-      nets.forEach(function (n) {
-        if (isObj(n)) out.push(flatten(String(n.name || n.network || n.id || "?"), n));
-      });
-    } else if (isObj(nets)) {
-      Object.keys(nets).forEach(function (k) {
-        if (isObj(nets[k]) || typeof nets[k] === "string") out.push(flatten(k, nets[k]));
-      });
-    }
+  function readStatus(data) {
+    var nets = isObj(data) && Array.isArray(data.networks) ? data.networks : [];
+    var out = nets.filter(isObj).map(readNetwork);
     out.sort(function (a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0; });
     return out;
   }
@@ -91,14 +74,12 @@
     nets.forEach(function (n) {
       var tr = document.createElement("tr");
       tr.appendChild(cell("td", n.name));
-      var st = n.state.toLowerCase();
-      if (st === "online") online += 1;
+      if (n.state === "online") online += 1;
       var state = cell("td", "", "");
-      var pill = cell("span", n.state + (n.radio && n.radio !== "up" && st === "online" ? " (radio " + n.radio + ")" : ""),
-        "pill " + (st === "online" ? "on" : st === "offline" ? "off" : "unknown"));
-      state.appendChild(pill);
+      var text = n.state + (n.state === "online" && n.radio && n.radio !== "up" ? " (radio " + n.radio + ")" : "");
+      state.appendChild(cell("span", text, "pill " + (n.state === "online" ? "on" : n.state === "offline" ? "off" : "unknown")));
       tr.appendChild(state);
-      tr.appendChild(cell("td", ago(n.at)));
+      tr.appendChild(cell("td", ago(n.since)));
       keys.forEach(function (k) {
         tr.appendChild(cell("td", k in n.counts ? String(n.counts[k]) : "", "num"));
       });
@@ -128,7 +109,7 @@
         if (!r.ok) throw new Error("HTTP " + r.status);
         return r.json();
       })
-      .then(function (data) { render(normalise(data)); })
+      .then(function (data) { render(readStatus(data)); })
       .catch(function (e) { unavailable(e && e.message ? e.message : "no answer"); });
   }
 

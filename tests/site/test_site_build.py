@@ -187,6 +187,24 @@ def test_status_page_reads_api_status(real_site):
     assert "/api/status" in js and "textContent" in js and "innerHTML" not in js
 
 
+def test_status_js_reads_only_fields_of_the_example_status():
+    """status.js reads the shape of contracts/relay/api-status.example.json; the relay's
+    own test checks its real /api/status against the same file."""
+    import json
+
+    example = json.loads((REPO / "contracts" / "relay" / "api-status.example.json").read_text())
+    js = (REPO / "site" / "static" / "status.js").read_text()
+    assert set(re.findall(r"\bdata\.(\w+)", js)) == {"networks"} <= set(example)
+    read = set(re.findall(r"\bn\.(\w+)", js))
+    net = example["networks"][0]
+    assert read == {"name", "state", "radio", "since", "counts"}
+    assert read <= set(net), read - set(net)
+    assert all(isinstance(v, int) for v in net["counts"].values())
+    assert {n["state"] for n in example["networks"]} == {"online", "offline"}
+    for word in ('"text"', '"sender"'):
+        assert word not in json.dumps(example)
+
+
 def test_landing_has_install_command(real_site):
     doc = html(real_site.out, "/")
     assert "curl -LsSf https://raw.githubusercontent.com/wroscoe/dusty/main/install.sh | sh" in doc

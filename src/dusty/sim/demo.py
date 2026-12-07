@@ -60,8 +60,11 @@ def build(seed: int | str = 1, *, loss: float = 0.0, repeaters: int = 0) -> SimW
     return world
 
 
+FORWARDER = "demo forwarder"    # never "relay": the hosted relay is a separate service
+
+
 def header(world: SimWorld) -> list[str]:
-    lines = ["dusty sim demo: two simulated meshes talking through a relay", ""]
+    lines = ["dusty sim demo: two simulated meshes linked by a demo forwarder", ""]
     for name, mesh in world.meshes.items():
         st = mesh.stations[0]
         lines.append(f"  {name:<6} a base station (radio {st.radio.name}) and two handhelds: "
@@ -69,8 +72,9 @@ def header(world: SimWorld) -> list[str]:
     lines += [
         f"  Both stations bridge their #{CHANNEL} channel as \"{BRIDGE}\". #{LOCAL_CHANNEL} stays "
         f"inside each mesh.",
-        "  A small in-process forwarder stands in for the relay. Nothing goes over the",
-        "  Internet, no radio is used, and the times below are simulated.",
+        "  A demo forwarder (fwd) in this process passes bridged messages between the",
+        "  stations. Nothing goes over the Internet, no radio is used, and the times below",
+        "  are simulated.",
         "",
         f"{'time':>7}  {'where':<6} what happened",
     ]
@@ -129,7 +133,8 @@ def run(seed: int | str = 1, *, loss: float = 0.0, repeaters: int = 0,
     for line in header(world):
         out(line)
     world.timeline.sinks.append(
-        lambda e: e.kind != tl.STATUS and out(tl.describe(e, start=world.clock.start)))
+        lambda e: e.kind != tl.STATUS and out(tl.describe(e, start=world.clock.start, relay=FORWARDER,
+                                                          relay_where="fwd")))
     world.run_for(RUN_FOR_S)
     lines, problems = summary(world)
     for line in lines:

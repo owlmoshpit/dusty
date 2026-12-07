@@ -31,11 +31,9 @@ MAX_PAYLOAD_BYTES = 1024     # broker message_size_limit
 MAX_DETAIL_CHARS = 200
 UINT32_MAX = 2**32 - 1
 
-# MeshCore group text: a 184-byte packet payload minus channel hash and MAC (3)
-# minus worst-case AES padding (15) leaves 166 bytes of plaintext, which holds
-# a 5-byte header (timestamp, flags) and "<radio name>: " before the text.
-MESHCORE_MAX_PLAINTEXT = 166
-GROUP_TEXT_HEADER = 5
+# MeshCore keeps "<radio name>: " + text to MAX_TEXT_LEN = 160 bytes and cuts the
+# rest silently (BaseChatMesh.h / BaseChatMesh::sendGroupMessage, companion-v1.19.0).
+MESHCORE_MAX_TEXT_LEN = 160
 
 MARKER_RE = re.compile(r"^\[[a-z0-9_-]{1,32}\] ")
 
@@ -100,8 +98,8 @@ def truncate_utf8(s: str, max_bytes: int = MAX_ON_AIR_BYTES) -> str:
 
 def on_air_budget(radio_name: str) -> int:
     """Most bytes a station may pass to send_channel: 130, or less when the
-    transmitting radio's own name is longer than 29 bytes (the radio prefixes it)."""
-    room = MESHCORE_MAX_PLAINTEXT - GROUP_TEXT_HEADER - len(f"{radio_name}: ".encode("utf-8"))
+    transmitting radio's own name is longer than 28 bytes (the radio prefixes it)."""
+    room = MESHCORE_MAX_TEXT_LEN - len(f"{radio_name}: ".encode("utf-8"))
     return max(0, min(MAX_ON_AIR_BYTES, room))
 
 
@@ -483,7 +481,7 @@ def _check_sensor(d: dict) -> None:
 __all__ = [
     "ELLIPSIS", "ENVELOPE_VERSION", "MARKER_RE", "MAX_ON_AIR_BYTES", "MAX_PAYLOAD_BYTES",
     "MAX_SENDER_CHARS", "MAX_TEXT_BYTES", "NOTICE_KINDS", "RADIO_STATES", "SENT_AT_BUCKET_S",
-    "STATUS_STATES", "GROUP_TEXT_HEADER", "MESHCORE_MAX_PLAINTEXT", "Envelope", "EnvelopeError", "Notice", "SensorMessage", "Status",
+    "STATUS_STATES", "MESHCORE_MAX_TEXT_LEN", "Envelope", "EnvelopeError", "Notice", "SensorMessage", "Status",
     "ViewMessage", "WireError", "content_key", "effective_sent_at", "format_on_air",
     "from_json", "has_marker", "message_id", "on_air_budget", "parse_channel_text", "to_json",
     "truncate_utf8", "validate",

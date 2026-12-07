@@ -32,8 +32,12 @@ chat with other people, a bug report or a screenshot.
 On the base station computer:
 
 ```sh
-dusty relay join 'dusty1:hub.example.org:alpha:3q2-EXAMPLE-SECRET-dZk9'
+dusty relay join -
 ```
+
+Paste the token when it asks (the input is hidden) and press Enter. Reading it this
+way keeps the secret out of your shell history and out of the process list. Giving
+the token on the command line, `dusty relay join 'dusty1:...'`, also works.
 
 It asks which local channel to bridge (normally `dusty`) and the bridge's name on the
 relay, unless you pass `--channel` and `--bridge`. Then it:
@@ -116,11 +120,15 @@ frequencies. To receive from other meshes without ever transmitting, set
 
 ## Two base stations in one mesh
 
-If two base stations hear the same mesh (say a neighbour joined too), each message
-would arrive twice. The relay notices when two networks send up the same message,
-stops forwarding it between them, and tells both stations. Your station also waits
-a couple of seconds before transmitting, and drops a message it has already heard on
-the air. If you see "overlap" notices in `dusty relay status`, talk to the other
+v1 supports one base station per mesh. The relay forwards each message to every
+other member of the bridge. If two stations share radio range, each drops a downlink
+it has already heard on air and the relay sends both an `overlap` notice; an
+occasional double transmission is accepted.
+
+In practice: if a neighbour's station hears your mesh too, a message from another
+mesh may now and then go out twice on your air. Each station waits a couple of
+seconds before transmitting, so usually the second one hears the first and stays
+quiet. If you see "overlap" notices in `dusty relay status`, talk to the other
 station's owner: one of you should leave the bridge.
 
 ## What the relay operator can see

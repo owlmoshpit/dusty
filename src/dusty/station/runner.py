@@ -270,7 +270,10 @@ class Station:
         if kind == "bus":
             return self.core.on_bus_message(item[1], item[2])
         if kind == "connected":
-            log.info("connected to the relay")
+            if isinstance(self.bus, LocalBus):
+                log.info("no relay configured: running local only (publishes are logged, not sent)")
+            else:
+                log.info("connected to the relay")
             return self.core.on_connected()
         if kind == "event":
             ev = item[1]

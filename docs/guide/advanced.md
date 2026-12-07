@@ -51,21 +51,16 @@ network.
 
 ## Cameras
 
-dusty's sibling project [dusty-cam](https://github.com/wroscoe/dusty-cam) makes small
-wildlife and trail cameras that report what they see over the mesh. The camera tools
-are a plugin for the `dusty` command:
+The camera project, dusty-cam, is not published yet. When it is, `dusty add cam`
+adds its plugin (`dusty cam`) to this install; run it again after reinstalling dusty.
+Camera report lines on the mesh are never bridged to other meshes; the station
+publishes them read-only.
 
-```sh
-dusty add cam          # shows the install command
-dusty add cam --yes    # runs it
-dusty cam --help
-```
+## A simulated mesh against a relay
 
-`dusty add cam` reinstalls dusty from the same source you installed it from, with the
-camera plugin added. Camera report lines on the mesh are never bridged to other
-meshes; the station publishes them read-only. Building and setting up the cameras
-themselves is covered in the dusty-cam repository. The printed cases and the camera
-boards are in [dusty-hardware](https://github.com/wroscoe/dusty-hardware).
+`dusty sim up`, `dusty sim say` and `dusty sim down` run one simulated mesh, with
+the real station code, against a real relay. They are for testing a relay; you need
+a join token for the simulated network. See `dusty sim up --help`.
 
 ## Sensor telemetry
 

@@ -33,7 +33,9 @@ def register(subparsers) -> None:
     p = sub.add_parser("run", help="run the station in the foreground",
                        description="Run the base station until Ctrl-C.")
     p.add_argument("--config", help="station.toml (default: ~/.config/dusty/station.toml)")
-    p.add_argument("--fake", help="FakeRadio script (JSON) instead of the USB radio")
+    p.add_argument("--fake", nargs="?", const="demo", metavar="SCRIPT",
+                   help="use a FakeRadio script (JSON) instead of the USB radio; 'demo' or no "
+                        "value uses the bundled demo.fake.json")
     p.set_defaults(func=run_run)
 
     p = sub.add_parser("status", help="what the station heard, sent and dropped",
@@ -151,9 +153,9 @@ def run_init(args) -> int:
     if cfg.radio.fake:
         print(f"  dusty station run --config {path}    # with the fake radio")
     else:
-        print("  dusty station run --fake <script.json>   # try it without the radio")
+        print("  dusty station run --fake demo            # try it without the radio")
     if not cfg.relay_enabled:
-        print("  dusty relay join <token>                 # from your relay operator")
+        print("  dusty relay join -                       # then paste the token from your relay operator")
     return 0
 
 
@@ -169,6 +171,9 @@ def run_run(args) -> int:
     if cfg is None:
         return _err(err)
     fake = args.fake or cfg.radio.fake
+    if args.fake == "demo":
+        import dusty
+        fake = str(dusty.examples_dir() / "demo.fake.json")
     # The radio is chosen before anything that could open a serial port is imported.
     if fake:
         from dusty.radio.fake import FakeRadio
@@ -180,7 +185,7 @@ def run_run(args) -> int:
     else:
         if not cfg.radio.serial_port:
             return _err("no [radio] serial_port in the config: run `dusty station init --port ...`, "
-                        "or try it with --fake <script.json>")
+                        "or try it with --fake demo")
         from dusty.radio.meshcore import MeshcoreRadio
         radio = MeshcoreRadio(cfg.radio.serial_port, baudrate=cfg.radio.baudrate)
         radio_desc = cfg.radio.serial_port

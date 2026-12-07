@@ -561,11 +561,10 @@ class StationCore:
         n = airtime.group_text_packet_len(info.name, text)
         try:
             return airtime.time_on_air(n, sf=info.sf, bw_khz=info.bw, cr=info.cr,
-                                       preamble=airtime.MESHCORE_PREAMBLE_ASSUMED)
+                                       preamble=airtime.meshcore_preamble(info.sf))
         except ValueError:
             # radio reported settings outside LoRa's range: count the worst case
-            return airtime.time_on_air(n, sf=12, bw_khz=62.5, cr=8,
-                                       preamble=airtime.MESHCORE_PREAMBLE_ASSUMED)
+            return airtime.time_on_air(n, sf=12, bw_khz=62.5, cr=8, preamble=32)
 
     def _ready_at(self, item: _Queued, now: float) -> tuple[float, str]:
         """Earliest time >= now the limits allow ``item`` out, and the limit that binds."""
@@ -662,9 +661,10 @@ def transmit_slot(network: str, msg_id: str, airtime_s: float, jitter_s: float) 
     SLOT_MARGIN_S`` apart (rounded up to ``SLOT_GRID_S``), spread evenly over
     the window, and each station picks one with a hash of its network name and
     the message id. Two stations collide only when they pick the same slot
-    (1 in K; K = 3 for a short line at SF7/BW62.5, 2 for a 100-byte one). A
-    line longer than the window (SF9 and slower) leaves one slot: there the
-    relay's overlap memory is what keeps the second station quiet.
+    (1 in K; K = 2 for short and long lines at SF7/BW62.5). A
+    line longer than the window (SF9 and slower) leaves one slot, so two
+    stations on one mesh then usually both transmit it. v1 supports one base
+    station per mesh and accepts that occasional double transmission.
 
     Deterministic: a redelivery, a restart or another process computes the same
     slot (``hashlib``, not the per-process salted ``hash``)."""

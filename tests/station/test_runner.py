@@ -230,6 +230,8 @@ def test_without_a_relay_publishes_are_only_logged(caplog):
     with caplog.at_level("INFO", logger="dusty.station"):
         asyncio.run(main())
     assert "local only (no relay): dusty/v1/up/alpha/bridge/friends" in caplog.text
+    assert "no relay configured: running local only" in caplog.text
+    assert "connected to the relay" not in caplog.text
 
 
 def test_state_file_is_written_and_status_reads_it(tmp_path, capsys):

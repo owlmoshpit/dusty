@@ -226,7 +226,7 @@ to_toml(cfg) -> str                       # loads(to_toml(cfg)) == cfg (source a
 | `[limits] airtime_pct` | float | 1.0 | percent of each rolling hour |
 | `[limits] queue_max` | int | 10 | oldest dropped |
 | `[limits] max_age_s` | float | 120 | drop a downlink whose `heard_at` is older |
-| `[limits] tx_delay_s` / `tx_jitter_s` | float | 2 / 1 | wait before transmitting (overlap check) |
+| `[limits] tx_delay_s` / `tx_jitter_s` | float | 2 / 1 | wait before transmitting (overlap check): `tx_delay_s` plus a deterministic slot within `tx_jitter_s` (station.md §3) |
 | `[limits] heard_dedup_size` | int | 1000 | LRU of heard ids |
 | `[limits] own_tx_memory` / `own_tx_ttl_s` | int / float | 200 / 600 | own-transmission guard |
 | `[limits] downlink_dedup_s` | float | 3600 | transmitted ids kept in SQLite |
@@ -366,10 +366,9 @@ MAX_ON_AIR_BYTES = 130
   characters, a formatted string always starts with the marker.
 - Truncation cuts on a code-point boundary, not a grapheme boundary: `e` + combining
   accent can lose the accent. The vectors pin this.
-- **Use `format_on_air(env, on_air_budget(radio.name))`.** MeshCore fits 166 bytes of
-  plaintext per channel packet, including 5 header bytes and the radio's own
-  `Name: ` prefix. A base radio whose name is longer than 29 bytes therefore gets less
-  than 130.
+- **Use `format_on_air(env, on_air_budget(radio.name))`.** MeshCore keeps the radio's own
+  `Name: ` prefix plus the text to 160 bytes (§16). A base radio whose name is longer
+  than 28 bytes therefore gets less than 130.
 - `parse_channel_text`: the sender is the text before the first `": "` when it is 1-32
   characters without control characters (`"Base: [bravo] Bob: hi"` gives
   `("Base", "[bravo] Bob: hi")`).
@@ -407,15 +406,15 @@ time_on_air(payload_len, *, sf, bw_khz, cr, preamble, explicit_header=True, crc=
 symbol_time(sf, bw_khz) -> float   # seconds
 needs_ldro(sf, bw_khz) -> bool     # symbol time > 16 ms (strictly)
 group_text_packet_len(sender, text, path_len=0) -> int   # MeshCore channel packet bytes
-MESHCORE_PREAMBLE_ASSUMED = 16     # [U] conservative until a real radio is checked
+meshcore_preamble(sf) -> int      # 32 at SF5-8, 16 at SF9-12 (MeshCore 1.19.0, §16)
 ```
 
 - Units are MeshCore's own: `bw_khz=62.5`, and `cr` is the denominator 5..8 (5 means
   4/5). `sf` is 6..12.
-- `preamble` is required. Use `MESHCORE_PREAMBLE_ASSUMED`.
+- `preamble` is required. Use `meshcore_preamble(sf)`.
 - `ldro=None` applies the 16 ms rule.
 - Example: `time_on_air(group_text_packet_len("BaseStation", text), sf=7, bw_khz=62.5,
-  cr=5, preamble=16)`.
+  cr=5, preamble=meshcore_preamble(7))`.
 - Reference values: 51 B at SF7/BW125/CR4/5 with an 8-symbol preamble is
   102.656 ms; at SF12 it is 2465.792 ms; 100 B at SF7/BW62.5 is 348.672 ms.
 
@@ -632,8 +631,9 @@ This is not frozen. It shows how the pieces are meant to fit, for T2 and T4.
 2. Drop it if it is stale (`now - heard_at > max_age_s`), if its `id` is already in the
    SQLite transmitted table, or if its `ckey` was heard on air within
    `overlap_window_s`.
-3. Queue it (`queue_max`). Wait `tx_delay_s` plus up to `tx_jitter_s` of jitter, then
-   check the `ckey` again.
+3. Queue it (`queue_max`). Wait `tx_delay_s` plus this station's slot within
+   `tx_jitter_s` (`transmit_slot`, a hash of network and id), then check the `ckey`
+   again.
 4. Apply the token bucket (`tx_per_hour`, `tx_burst`, `tx_min_interval_s`) and the
    airtime budget (`airtime_pct` of a rolling hour, using `time_on_air` with
    `radio.info()`).
@@ -676,19 +676,29 @@ simulator code may assume it.
 6. **Dedup.** It drops an `id` it has seen in the last 10 minutes.
 7. **Overlap.** If two networks send up the same `ckey` within 10 minutes, it forwards
    neither copy to the other. Both get `Notice("overlap", at, bridge=b, other=<the
-   other network>)`.
+   other network>)`. The private relay also has an *overlap memory*
+   (`[limits] overlap_memory_s`): if on, it remembers such a pair and sends later
+   downlinks to only one network of the pair. It is **off by default** (0), so step 5
+   holds as written: every member except the origin gets every message.
 8. **Rate limit.** Uplinks are capped per network (default 30 per hour, burst 10).
    Over the cap, the message is dropped and the network gets
    `Notice("rate_limited", ...)`. Notices themselves are rate limited (at most 1 per
    minute per network and kind).
 9. **Status.** `/api/status` shows online or offline per network (from the retained
-   `status` topics) and message counts. It never shows text or node names.
+   `status` topics) and message counts. It never shows text or node names. Its shape
+   is `contracts/relay/api-status.example.json`; the site's status page reads it, and
+   both this repo's site test and the relay's HTTP test check against that file.
 10. **Clean sessions** and no retained downlinks, so a station that reconnects gets no
     burst.
 
+**v1 supports one base station per mesh.** The relay forwards each message to every
+other member of the bridge. If two stations share radio range, each drops a downlink
+it has already heard on air and the relay sends both an `overlap` notice; an
+occasional double transmission is accepted.
+
 The public simulator does not need the private daemon. For `dusty sim demo`, T4 may
-use a small in-process forwarder that does steps 3-6 as an `InMemoryBroker` client
-with the `relay` login. The private relay is tested against the same contract with
+use a demo forwarder that does steps 3-6 as an `InMemoryBroker` client with the
+`relay` login. The private relay is tested against the same contract with
 `dusty.testing.start_broker(acl=contracts_dir() / "relay" / "acl", ...)`.
 
 ## 13. Simulator notes
@@ -748,9 +758,62 @@ with the `relay` login. The private relay is tested against the same contract wi
 
 ## 16. Open questions
 
-1. **MeshCore preamble length** (`MESHCORE_PREAMBLE_ASSUMED = 16`) and the companion
-   firmware's own text limit for `send_chan_msg` are still [U]. Confirm both on a real
-   radio (T12).
+1. **Verified on hardware, 2026-12-07** (a Heltec V3 on companion 1.19.0, the local
+   relay stack and a MeshCore 1.17 V4 on the same mesh; the session is recorded in
+   `dusty-relay/docs/local-test.md`):
+   - **Own sends are not echoed.** The companion firmware does not deliver its own
+     channel sends back to the app, even when a repeater in direct range re-floods
+     them: with a repeater answering node-discover (SNR about 12.5), one send on
+     `dusty` raised `flood_tx` and `flood_rx` by 1 each within 10 s, and 0 channel
+     messages came back; after 3 transmissions the station counted no `own_tx` drop.
+     The station's `own_tx` memory stays as a defensive guard.
+   - **Opening the port through the meshcore library does not reboot a CP2102 board**
+     (packet counters survived two opens). The repeater console, which opened it with
+     DTR/RTS low, did reboot it; dusty waits for the boot log there.
+   - **A repeater in direct range answers a node-discover request**
+     (`send_node_discover_req(0xFF)` from a companion; node type 2).
+   - **A 130-byte line is accepted.** A 122-byte text cut to a 130-byte on-air line
+     ending in `..`, multi-byte characters included, was accepted and sent (0.55 s on
+     air). No second radio read it back, so "whole" rests on the source below.
+   - **1.19 and 1.17 interoperate both ways.** The 1.17 V4 heard the V3's 1.19
+     transmission on `Public`, and a `Public` line the V4 sent was heard by the V3,
+     sent up by `alpha` and transmitted on the simulated `bravo`.
+   - **A downlink goes out about 3 s after it arrives** (`tx_delay_s` plus the slot),
+     0.22 s on air for a short line at the US preset.
+
+   **Answered from the MeshCore source at tag `companion-v1.19.0`** (read 2026-12-07):
+   - **Preamble.** 32 symbols at SF5-8 and 16 at SF9-12, set from the spreading factor
+     at start-up and on every radio-parameter change; no board sets its own
+     ([RadioLibWrappers.h#L60](https://github.com/meshcore-dev/MeshCore/blob/companion-v1.19.0/src/helpers/radiolib/RadioLibWrappers.h#L60),
+     [RadioLibWrappers.cpp#L30](https://github.com/meshcore-dev/MeshCore/blob/companion-v1.19.0/src/helpers/radiolib/RadioLibWrappers.cpp#L30),
+     [CustomSX1262Wrapper.h#L20-L21](https://github.com/meshcore-dev/MeshCore/blob/companion-v1.19.0/src/helpers/radiolib/CustomSX1262Wrapper.h#L20-L21)).
+     The US preset is SF7, so the radio uses 32. dusty counts airtime with
+     `airtime.meshcore_preamble(sf)`, which matches; the earlier fixed 16 counted
+     6-12 % too little at SF7 (fixed 2026-12-07).
+   - **Text limit.** `MAX_TEXT_LEN` is 160 bytes (10 x `CIPHER_BLOCK_SIZE` 16) for
+     `"<radio name>: " + text`, and the radio cuts the text silently to fit; the
+     command handler does not check it
+     ([BaseChatMesh.h#L8](https://github.com/meshcore-dev/MeshCore/blob/companion-v1.19.0/src/helpers/BaseChatMesh.h#L8),
+     [MeshCore.h#L14](https://github.com/meshcore-dev/MeshCore/blob/companion-v1.19.0/src/MeshCore.h#L14),
+     [BaseChatMesh.cpp#L544](https://github.com/meshcore-dev/MeshCore/blob/companion-v1.19.0/src/helpers/BaseChatMesh.cpp#L544),
+     [MyMesh.cpp#L1167](https://github.com/meshcore-dev/MeshCore/blob/companion-v1.19.0/examples/companion_radio/MyMesh.cpp#L1167)). A 130-byte line
+     fits whenever the radio's name is at most 28 bytes. `wire.on_air_budget` uses the
+     same 160 bytes (`MESHCORE_MAX_TEXT_LEN`); it used to work from the 166-byte
+     plaintext and allowed one byte too many for names of 29-31 bytes (fixed 2026-12-07).
+   - **Delay before an originated channel message.** None: `sendGroupMessage` floods
+     with no delay ([BaseChatMesh.cpp#L550](https://github.com/meshcore-dev/MeshCore/blob/companion-v1.19.0/src/helpers/BaseChatMesh.cpp#L550)). The
+     radio sends as soon as the channel is clear; while it is busy it retries every
+     120, 240 or 360 ms and sends anyway after 4 s
+     ([Dispatcher.cpp#L289-L301](https://github.com/meshcore-dev/MeshCore/blob/companion-v1.19.0/src/Dispatcher.cpp#L289-L301),
+     [Dispatcher.cpp#L59-L64](https://github.com/meshcore-dev/MeshCore/blob/companion-v1.19.0/src/Dispatcher.cpp#L59-L64),
+     [Mesh.cpp#L29-L31](https://github.com/meshcore-dev/MeshCore/blob/companion-v1.19.0/src/Mesh.cpp#L29-L31)). Repeaters add a random retransmit
+     delay scaled by `tx_delay_factor`, default 0.5. So the station's `tx_delay_s` and
+     slot are the only deliberate wait before a relayed line.
+   - **Own sends.** A radio marks its own flood as seen when it sends it and drops seen
+     group packets on receive ([Mesh.cpp#L651](https://github.com/meshcore-dev/MeshCore/blob/companion-v1.19.0/src/Mesh.cpp#L651),
+     [Mesh.cpp#L233-L234](https://github.com/meshcore-dev/MeshCore/blob/companion-v1.19.0/src/Mesh.cpp#L233-L234)), so a repeater's echo of the
+     station's own transmission should never reach the station. The `own_tx` guard
+     stays as a second line (the seen table is finite).
 2. A `Public` channel in a `[[view]]` is allowed (view-only, never transmitted).
    PLAN only forbids bridging it. The owner may want `allow_public` there too.
 3. `Notice` rate limiting (one per minute per kind) is a relay-side choice that

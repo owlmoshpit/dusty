@@ -119,7 +119,7 @@ def join_names(names: Iterable[str]) -> str:
     return ", ".join(names[:-1]) + " and " + names[-1]
 
 
-def _line(e: Event) -> str:
+def _line(e: Event, relay: str = "relay") -> str:
     who_said = f"{e.sender}: {e.text}" if e.sender else e.text
     if e.kind == SAY:
         return f"{e.who} on #{e.channel}: {_quote(e.text)}"
@@ -137,9 +137,9 @@ def _line(e: Event) -> str:
         return f"not heard by {join_names(e.to)} (lost on the air)"
     if e.kind == DIRECT_HEARD:
         return (f"only {join_names(e.to)} receives it; direct messages never reach a station "
-                f"or the relay")
+                f"or the {relay}")
     if e.kind == UP:
-        return f"station {e.network} sends it to the relay (bridge {e.bridge})"
+        return f"station {e.network} sends it to the {relay} (bridge {e.bridge})"
     if e.kind == VIEW:
         return f"station {e.network} publishes it view-only on #{e.channel} (never relayed)"
     if e.kind == KEPT:
@@ -149,21 +149,21 @@ def _line(e: Event) -> str:
     if e.kind == DOWN:
         wait = f"; waits {e.detail} s first, in case another station on {e.where} sends it" \
             if e.detail else ""
-        return f"station {e.network} gets {_quote(who_said, 60)} from the relay{wait}"
+        return f"station {e.network} gets {_quote(who_said, 60)} from the {relay}{wait}"
     if e.kind == DROP_DOWN:
         what = f" {_quote(who_said, 60)}" if e.text else ""
         return f"station {e.network} drops{what}: {DOWN_REASONS.get(e.reason, e.reason)}"
     if e.kind == NOTICE:
         other = f" with {e.detail}" if e.detail else ""
-        return f"station {e.network} gets a relay notice: {e.reason}{other}"
+        return f"station {e.network} gets a {relay} notice: {e.reason}{other}"
     if e.kind == STATUS:
         return f"station {e.network} is {e.reason}"
     if e.kind == FORWARD:
-        return f"relay forwards it from {e.who} to {join_names(e.to)} (bridge {e.bridge})"
+        return f"{relay} forwards it from {e.who} to {join_names(e.to)} (bridge {e.bridge})"
     if e.kind == NOT_FORWARDED:
-        return f"relay does not forward it from {e.who}: {e.reason}"
+        return f"{relay} does not forward it from {e.who}: {e.reason}"
     if e.kind == RELAY_NOTICE:
-        return f"relay sends {join_names(e.to)} a notice: {e.reason}"
+        return f"{relay} sends {join_names(e.to)} a notice: {e.reason}"
     if e.kind == NOTE:
         return e.detail
     return f"{e.kind} {e.who} {e.text}".strip()
@@ -183,11 +183,15 @@ def wall_time(t: float) -> str:
     return time.strftime("%H:%M:%S", time.localtime(t))
 
 
-def describe(e: Event, start: float | None = None, where_width: int = 6) -> str:
-    """One printable line. ``start`` set: times relative to it; else wall-clock time."""
+def describe(e: Event, start: float | None = None, where_width: int = 6, *,
+             relay: str = "relay", relay_where: str = RELAY) -> str:
+    """One printable line. ``start`` set: times relative to it; else wall-clock time.
+    ``relay`` names what forwards between stations (``sim demo``: its demo forwarder),
+    and ``relay_where`` is its short name in the where column."""
     when = sim_time(e.t - start) if start is not None else wall_time(e.t)
     indent = "" if e.kind in PRIMARY else "  "
-    return f"{when:>7}  {e.where:<{where_width}} {indent}{_line(e)}"
+    where = relay_where if e.where == RELAY else e.where
+    return f"{when:>7}  {where:<{where_width}} {indent}{_line(e, relay)}"
 
 
 __all__ = [

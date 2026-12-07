@@ -1,0 +1,76 @@
+{
+  "v": 1,
+  "at": 1765100000,
+  "relay": {
+    "version": "0.1.0",
+    "started_at": 1765090000,
+    "broker": "connected"
+  },
+  "networks": [
+    {
+      "name": "alpha",
+      "state": "online",
+      "radio": "up",
+      "last_seen": 1765099990,
+      "since": 1765095000,
+      "bridges": ["friends"],
+      "counts": {
+        "up": 12,
+        "accepted": 11,
+        "forwarded": 11,
+        "down": 0,
+        "rejected": 0,
+        "duplicates": 1,
+        "rate_limited": 0,
+        "overlaps": 0,
+        "notices": 0
+      }
+    },
+    {
+      "name": "bravo",
+      "state": "offline",
+      "radio": "unknown",
+      "last_seen": null,
+      "since": null,
+      "bridges": ["friends"],
+      "counts": {
+        "up": 0,
+        "accepted": 0,
+        "forwarded": 0,
+        "down": 11,
+        "rejected": 0,
+        "duplicates": 0,
+        "rate_limited": 0,
+        "overlaps": 0,
+        "notices": 0
+      }
+    }
+  ],
+  "bridges": [
+    {
+      "name": "friends",
+      "members": ["alpha", "bravo"]
+    }
+  ],
+  "totals": {
+    "uplinks": 12,
+    "accepted": 11,
+    "forwarded": 11,
+    "downlinks": 11,
+    "rejected": 0,
+    "rejected_invalid": 0,
+    "rejected_forged_origin": 0,
+    "rejected_bridge_mismatch": 0,
+    "rejected_bad_id": 0,
+    "rejected_not_member": 0,
+    "duplicates": 1,
+    "rate_limited": 0,
+    "overlaps": 0,
+    "overlap_held_back": 0,
+    "notices_sent": 0,
+    "notices_suppressed": 0,
+    "status_updates": 4,
+    "status_invalid": 0,
+    "ignored": 0
+  }
+}

@@ -27,7 +27,7 @@ install a release instead of `main`.
 dusty sim demo
 ```
 
-Two simulated meshes, `alpha` and `bravo`, and a relay between them, all in one
+Two simulated meshes, `alpha` and `bravo`, linked by a demo forwarder, all in one
 process: watch a message cross from one mesh to the other and back. Then:
 
 ```sh
@@ -59,10 +59,9 @@ by `site/build.py`; `dusty guide <page>` prints the same pages in a terminal.
 | `dusty guide [page-or-board]` | the guide in the terminal |
 | `dusty radio flash / config / info` | flash pinned MeshCore firmware; set name, radio preset, channel |
 | `dusty station init / run / status / install-service` | the base station |
-| `dusty relay join <token> / leave / status` | the station's side of a relay |
+| `dusty relay join - / leave / status` | the station's side of a relay (`join -` reads the token from stdin) |
 | `dusty watch` | read-only view of every network on the relay |
-| `dusty sim demo / up / down / say` | simulated meshes, no hardware |
-| `dusty add cam` | install the camera plugin (`dusty cam`) |
+| `dusty sim demo` | two simulated meshes, no hardware |
 
 ## The dusty family
 

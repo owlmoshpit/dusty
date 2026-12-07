@@ -23,10 +23,13 @@ import math
 
 LDRO_SYMBOL_TIME_S = 0.016   # low-data-rate optimisation is on above this symbol time
 
-# MeshCore's preamble length is not verified here [U]. The station uses this
-# conservative value (longer preamble -> more airtime counted) until a real
-# radio's setting is confirmed.
-MESHCORE_PREAMBLE_ASSUMED = 16
+def meshcore_preamble(sf: int) -> int:
+    """Preamble symbols MeshCore transmits: 32 at SF5-8, 16 at SF9-12.
+
+    ``preambleLengthForSF`` in MeshCore's RadioLibWrappers.h (companion-v1.19.0,
+    interfaces.md §16). Older firmware used 16 everywhere; counting 32 at low SF
+    only over-counts for it, which is the safe side of an airtime cap."""
+    return 32 if sf <= 8 else 16
 
 
 def symbol_time(sf: int, bw_khz: float) -> float:
@@ -97,6 +100,6 @@ def _check(sf: int, bw_khz: float, cr: int) -> None:
 
 
 __all__ = [
-    "LDRO_SYMBOL_TIME_S", "MESHCORE_PREAMBLE_ASSUMED", "group_text_packet_len",
+    "LDRO_SYMBOL_TIME_S", "group_text_packet_len", "meshcore_preamble",
     "needs_ldro", "symbol_time", "time_on_air",
 ]

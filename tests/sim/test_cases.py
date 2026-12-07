@@ -182,7 +182,6 @@ def first_uplink(world) -> wire.Envelope:
 
 # Before the deterministic transmit slots, with the random 0-1 s jitter, the same runs
 # transmitted twice in 193 of 400 (16 bytes) and 310 of 400 (100 bytes).
-RANDOM_JITTER_DUPLICATES = {16: 193, 100: 310}
 
 
 @pytest.mark.parametrize("size", [16, 100])
@@ -191,8 +190,8 @@ def test_case06_before_the_relay_knows_the_overlap_duplicates_happen_only_on_a_s
     (the demo forwarder never learns it): both alpha stations get Bob's line. Each waits
     tx_delay_s plus its slot (a hash of its network and the id), and slots are more than
     a line's airtime apart. So a duplicate happens exactly when both hash to the same
-    slot, about 1 in 3 (16 bytes) or 1 in 2 (100 bytes) at SF7/BW62.5. The relay's
-    overlap memory removes the rest (tested with the relay core, privately)."""
+    slot: 1 in 2 at SF7/BW62.5, where two slots fit the 1 s window for both sizes
+    (MeshCore's 32-symbol preamble at SF7). v1 supports one base station per mesh."""
     dupes = 0
     for seed in range(400):
         world = overlap_world(seed)
@@ -210,7 +209,7 @@ def test_case06_before_the_relay_knows_the_overlap_duplicates_happen_only_on_a_s
         else:
             late = "alpha2" if txs[0].network == "alpha" else "alpha"
             assert world.station(late).core.drops_down["overlap"] == 1
-    assert 0 < dupes < RANDOM_JITTER_DUPLICATES[size] * 0.8, f"{dupes}/400"
+    assert abs(dupes - 200) <= 40, f"{dupes}/400"
 
 
 # --- 7: rate limit at each receiving station (station-side half) ----------------------------
@@ -269,7 +268,7 @@ def test_case08_airtime_cap_bites_before_the_count_limit_at_sf12():
     assert used == pytest.approx(limits["airtime_used_s"], abs=1e-3)
     assert used <= limits["airtime_budget_s"] == pytest.approx(36.0)
     expected = airtime.time_on_air(airtime.group_text_packet_len("BaseStation", txs[0].text), sf=12,
-                                   bw_khz=62.5, cr=5, preamble=airtime.MESHCORE_PREAMBLE_ASSUMED)
+                                   bw_khz=62.5, cr=5, preamble=airtime.meshcore_preamble(12))
     assert txs[0].airtime == pytest.approx(expected)
 
 

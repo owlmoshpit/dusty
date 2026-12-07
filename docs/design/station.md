@@ -172,11 +172,13 @@ therefore cuts the `tx_jitter_s` window into slots:
 
 The slot is deterministic: a redelivery, a restart or another process gets the same
 one, and no random draw is involved. Two stations collide only when they pick the
-same slot: about 1 in 3 for a short line and 1 in 2 for a 100-byte one at
-SF7/BW62.5, against about 1 in 2 and 3 in 4 with the old random jitter (measured in
-the simulator, docs/design/sim.md §5). A line longer than the window (SF9 and slower
-at BW62.5) leaves one slot; there the relay's overlap memory (it sends a downlink to
-only one network of a group it has seen overlap) is what prevents the duplicate.
+same slot: about 1 in 2 at SF7/BW62.5 for short and 100-byte lines alike (two
+slots fit the 1 s window), against about 1 in 2 and 3 in 4 with the old random
+jitter (measured in the simulator, docs/design/sim.md §5). A line longer than the window (SF9 and slower
+at BW62.5) leaves one slot, so two stations on one mesh then usually both transmit.
+v1 supports one base station per mesh and accepts that occasional double
+transmission. The relay's overlap memory, which would send a downlink to only one
+network of an overlapping pair, is off by default (interfaces.md §12).
 The defaults and limits of PLAN §3.7 are unchanged.
 It expires at `min(heard_at, now) + max_age_s`, so an origin clock that runs ahead
 cannot keep an item alive. At each `tick()`:
@@ -206,7 +208,7 @@ cannot keep an item alive. At each `tick()`:
 * The airtime window is **radio-wide**: the sum of `time_on_air` over a rolling hour
   must stay within `airtime_pct` (1 %, so 36 s). The cost of a line is
   `airtime.time_on_air(group_text_packet_len(radio name, line), sf, bw, cr,
-  preamble=MESHCORE_PREAMBLE_ASSUMED)`, using the radio's own settings from
+  preamble=meshcore_preamble(sf))`, using the radio's own settings from
   `RadioInfo`. At SF12/BW62.5 a full 130-byte line takes about 12.7 s, so the third
   line in an hour hits the airtime cap while tokens are left
   (`test_airtime_cap_bites_before_the_count_limit_at_sf12`).
@@ -374,9 +376,10 @@ with a fake `MeshCore` object.
    `--bridge`, `--receive-only`, `--ca-file`, and `--json` on the status commands.
 5. `[relay] transmit = false` still subscribes to downlinks, and counts each one as
    `transmit_off`, so `relay status` shows what would have been sent.
-6. Open: the MeshCore preamble length (`MESHCORE_PREAMBLE_ASSUMED = 16`) and the
-   companion firmware's own text limit for `send_chan_msg` are still unconfirmed on
-   a real radio (interfaces §16.1). The adapter refuses more than 130 bytes.
+6. MeshCore 1.19.0 uses a 32-symbol preamble at SF7, not the assumed 16, so airtime
+   is counted 6-12 % low there; its companion text limit is 160 bytes for
+   `"<radio name>: " + text`, which a 130-byte line fits (interfaces §16.1, from the
+   source). The adapter refuses more than 130 bytes.
 7. Sensor logins: `[[sensor]] password_env` names a secret (environment or
    `secrets.env`); the runner resolves it and `MeshcoreRadio` logs in before asking
    for telemetry. Empty means no login.

@@ -30,7 +30,7 @@ def test_airtime_is_charged_with_the_radios_own_settings():
     ann, base = SimRadio(a, "Ann"), SimRadio(a, "BaseStation", role="station", network="alpha")
     seconds = ann.say("dusty", "hello there")
     expected = airtime.time_on_air(airtime.group_text_packet_len("Ann", "hello there"), sf=9,
-                                   bw_khz=125.0, cr=6, preamble=airtime.MESHCORE_PREAMBLE_ASSUMED)
+                                   bw_khz=125.0, cr=6, preamble=airtime.meshcore_preamble(9))
     assert seconds == pytest.approx(expected)
     assert a.airtime == {"Ann": pytest.approx(expected)} and a.tx_count == {"Ann": 1}
     run_all(clock)

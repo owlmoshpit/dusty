@@ -38,12 +38,12 @@ Tick each one off, and note the time it took and anything confusing.
       app. Can you see the `dusty` channel in the app?
 - [ ] 6. **Write the station's settings**: `dusty station init`. Pick a made-up
       network name.
-- [ ] 7. **Try the station without the radio**: download `demo.fake.json` and run
-      `dusty station run --fake demo.fake.json` ([Base station](base-station.md#5-try-the-station-without-the-radio)).
+- [ ] 7. **Try the station without the radio**: `dusty station run --fake demo`
+      ([Base station](base-station.md#5-try-the-station-without-the-radio)).
 - [ ] 8. **Run the station with the radio**: `dusty station run`, send a message from
       the handheld, then `dusty station status`.
 - [ ] 9. **Join the relay**: send your network name to the relay operator, get your
-       join token, run `dusty relay join '<token>'`, restart the station, and check
+       join token, run `dusty relay join -` and paste it, restart the station, and check
        `dusty relay status` ([Relay](relay.md)).
 - [ ] 10. **Talk to another mesh**: send a message on `dusty` from your handheld and ask
        someone on the other mesh whether it arrived as `[yournetwork] YourRadio: text`.

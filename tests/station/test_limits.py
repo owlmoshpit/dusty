@@ -77,7 +77,7 @@ def test_airtime_cap_bites_before_the_count_limit_at_sf12(clock):
     line = wire.format_on_air(env(text=text))
     assert len(line.encode()) == 130
     per_line = airtime.time_on_air(airtime.group_text_packet_len(SF12.name, line), sf=12, bw_khz=62.5,
-                                   cr=5, preamble=airtime.MESHCORE_PREAMBLE_ASSUMED)
+                                   cr=5, preamble=airtime.meshcore_preamble(12))
     fit = int(36.0 // per_line)
     assert fit == 2 < 4
 

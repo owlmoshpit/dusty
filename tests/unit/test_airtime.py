@@ -77,8 +77,9 @@ def test_group_text_packet_len():
 def test_on_air_budget_keeps_a_downlink_inside_one_meshcore_packet():
     from dusty.wire import on_air_budget
     assert on_air_budget("BaseStation") == 130
-    assert on_air_budget("N" * 29) == 130
-    assert on_air_budget("N" * 32) == 127
+    assert on_air_budget("N" * 28) == 130     # 160 - len("N"*28 + ": ")
+    assert on_air_budget("N" * 29) == 129
+    assert on_air_budget("N" * 32) == 126
     for name in ("BaseStation", "N" * 32, "Ünïcödé" * 4):
         text = "x" * on_air_budget(name)
         # header (1) + path_len (1) + 184-byte payload limit

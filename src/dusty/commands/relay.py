@@ -15,7 +15,9 @@ def register(subparsers) -> None:
                        description="Join a relay with the one-line token from its operator: the "
                                    "secret goes to secrets.env (mode 0600), the host, network and "
                                    "bridge to station.toml.")
-    p.add_argument("token", help="dusty1:<host>[:<port>]:<network>:<secret> from the relay operator")
+    p.add_argument("token", help="dusty1:<host>[:<port>]:<network>:<secret> from the relay operator, "
+                                 "or - to read it from stdin (keeps the secret out of ps and "
+                                 "shell history)")
     p.add_argument("--channel", help="local channel to bridge (default: dusty; asked on a terminal)")
     p.add_argument("--bridge", help="relay bridge name (default: friends; asked on a terminal)")
     p.add_argument("--allow-public", action="store_true",
@@ -60,12 +62,26 @@ def _ask(prompt: str, default: str) -> str:
     return answer or default
 
 
+def _read_token() -> str:
+    """The join token from stdin: a hidden prompt on a terminal, else the first line."""
+    if sys.stdin.isatty():
+        import getpass
+        try:
+            return getpass.getpass("Join token (input hidden): ").strip()
+        except EOFError:
+            return ""
+    return sys.stdin.readline().strip()
+
+
 def run_join(args) -> int:
     from dusty import config as C
     from dusty.station import admin
 
+    raw = _read_token() if args.token == "-" else args.token
+    if not raw:
+        return _err("no join token on stdin")
     try:
-        token = C.parse_join_token(args.token)
+        token = C.parse_join_token(raw)
     except C.ConfigError as e:
         return _err(str(e))          # never echoes the secret
     path = _config_path(args)

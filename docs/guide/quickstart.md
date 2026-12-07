@@ -39,8 +39,8 @@ dusty sim demo
 ```
 
 This starts two simulated meshes, `alpha` and `bravo`, each with a simulated base
-station, and a small relay in between, all inside one process on your computer.
-A scripted conversation then plays out and is printed as a timeline. Things to look
+station, linked by a demo forwarder, all inside one process on your computer. A
+scripted conversation then plays out and is printed as a timeline. Things to look
 for:
 
 - A message typed on `alpha`'s `dusty` channel is sent on `bravo`'s air once, as
@@ -48,7 +48,9 @@ for:
 - The reply comes back to `alpha` once, and nothing echoes back and forth.
 - Messages on other channels, and direct messages, stay in their own mesh.
 
-Nothing is sent over the Internet and no radio is used.
+Nothing is sent over the Internet and no radio is used. To see lost packets and
+repeaters, try `dusty sim demo --loss 0.2 --repeaters 1`; `--seed` picks another
+run.
 
 ## 3. Check your computer
 
@@ -91,8 +93,7 @@ uv tool upgrade dusty        # update to the latest version of the same source
 uv tool uninstall dusty      # remove it
 ```
 
-Running the installer again also updates dusty. If you added the camera plugin with
-`dusty add cam`, run that again after reinstalling.
+Running the installer again also updates dusty.
 
 Your settings are in `~/.config/dusty/`, downloaded firmware is in
 `~/.cache/dusty/firmware/`, and the station's database is in `~/.local/state/dusty/`.

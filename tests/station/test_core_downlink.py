@@ -265,11 +265,11 @@ def test_failed_send_is_counted_and_not_retried(clock):
 
 
 def test_transmitted_string_is_truncated_to_the_radio_budget(clock):
-    long_name = "N" * 40                                          # budget 166-5-42 = 119
+    long_name = "N" * 40                                          # budget 160-42 = 118
     info = dataclasses.replace(INFO, name=long_name)
     core = make_core(clock, info=info)
     (tx,) = queue_and_drain(core, clock, env(text="x" * 300))
-    assert len(tx.text.encode()) == wire.on_air_budget(long_name) == 119
+    assert len(tx.text.encode()) == wire.on_air_budget(long_name) == 118
     assert tx.text.endswith("..")
 
 

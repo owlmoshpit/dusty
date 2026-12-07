@@ -100,7 +100,7 @@ class SimAir:
     def time_on_air(self, packet_len: int, settings: RadioInfo | MeshSettings | None = None) -> float:
         s = settings or self.settings
         return _airtime.time_on_air(packet_len, sf=s.sf, bw_khz=s.bw, cr=s.cr,
-                                    preamble=_airtime.MESHCORE_PREAMBLE_ASSUMED)
+                                    preamble=_airtime.meshcore_preamble(s.sf))
 
     def _packet_len(self, kind: str, sender: str, text: str, path_len: int) -> int:
         if kind == "direct":

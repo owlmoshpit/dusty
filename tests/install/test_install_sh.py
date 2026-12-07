@@ -164,8 +164,14 @@ export PATH="$HOME/.local/bin:$PATH"
 echo "@@VERSION"; dusty --version 2>&1; echo "@@RC version $?"
 echo "@@HELP"; dusty --help 2>&1; echo "@@RC help $?"
 echo "@@GUIDE"; dusty guide 2>&1; echo "@@RC guide $?"
-echo "@@BOARD"; dusty guide heltec-v4 2>&1 | head -20; echo "@@RC board $?"
-echo "@@SIM"; dusty sim demo 2>&1 | tail -40; echo "@@RC sim $?"
+echo "@@BOARD"; dusty guide heltec-v4 >/tmp/board.txt 2>&1; rc=$?; head -20 /tmp/board.txt; echo "@@RC board $rc"
+echo "@@SIM"; dusty sim demo >/tmp/sim.txt 2>&1; rc=$?; tail -40 /tmp/sim.txt; echo "@@RC sim $rc"
+echo "@@WHEEL"; "$(uv tool dir)/dusty/bin/python" -c '
+import dusty
+e, c = dusty.examples_dir(), dusty.catalog_dir()
+print("examples", e, (e / "demo.fake.json").is_file(), (e / "station.example.toml").is_file())
+print("catalog", c, (c / "boards.toml").is_file(), (c / "meshcore.lock.toml").is_file())
+' 2>&1; echo "@@RC wheel $?"
 echo "@@END"
 """
 
@@ -212,8 +218,11 @@ def test_install_in_clean_container(tmp_path):
     assert rcs.get("guide") == 0 and "quickstart" in secs["guide"]
     assert "heltec-v4" in secs["guide"]                     # the nested boards/ pages shipped
     assert rcs.get("board") == 0 and "Heltec" in secs["board"]
-    # `dusty sim demo` belongs to another task; until it lands, only check it exists.
-    if "not implemented yet" in secs.get("sim", ""):
-        assert "dusty sim demo: not implemented yet" in secs["sim"]
-    else:
-        assert rcs.get("sim") == 0, secs.get("sim")
+    assert rcs.get("sim") == 0, secs.get("sim")              # the demo's own exit status
+    assert "Crossed to the other mesh, each transmitted once (3)" in secs["sim"], secs["sim"]
+    assert "PROBLEM" not in secs["sim"]
+    # examples/ and catalog/ ship inside the installed wheel, not read from /src.
+    assert rcs.get("wheel") == 0, secs.get("wheel")
+    wheel = dict(line.split(" ", 1) for line in secs["wheel"].splitlines() if line.strip())
+    for kind, data in (("examples", "_examples"), ("catalog", "_catalog")):
+        assert f"/site-packages/dusty/{data} True True" in " " + wheel[kind], secs["wheel"]

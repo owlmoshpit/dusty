@@ -129,7 +129,7 @@ A transmission from a `SimRadio`:
 
 1. **Airtime.** It occupies the air for
    `airtime.time_on_air(group_text_packet_len(radio name, text, path_len), sf, bw, cr,
-   preamble=MESHCORE_PREAMBLE_ASSUMED)`. These are the transmitting radio's own
+   preamble=meshcore_preamble(sf))`. These are the transmitting radio's own
    settings, and the same function the station uses for its budget. The time is
    added to `air.airtime[radio name]`, and `air.tx_count` counts the packet.
    (`test_case08...` checks that SimAir's sum equals the core's `airtime_used_s`.)
@@ -253,18 +253,23 @@ It has no CLI, so it cannot be deployed by accident.
 
   | Text | Random jitter (before) | Slots (now) | Expected |
   |---|---|---|---|
-  | 16 bytes | 193 / 400 | 122 / 400 | 1 in 3 (3 slots) |
+  | 16 bytes | 193 / 400 | 200 / 400 | 1 in 2 (2 slots) |
   | 100 bytes | 310 / 400 | 191 / 400 | 1 in 2 (2 slots) |
+
+  (Slots measured with MeshCore's real 32-symbol preamble at SF7; the random-jitter
+  column was measured with the 16 symbols dusty used to assume, which gave a short
+  line 3 slots.)
 
   `test_case06_before_the_relay_knows_the_overlap_...` checks, run by run, that a
   duplicate happens exactly when both stations' slots are the same.
-* **After the relay knows.** The relay remembers overlapping networks and sends a
-  downlink to only one of them, so there is no race left. That half is tested with
-  the relay core, outside this repo (zero duplicates in 400 runs). The demo forwarder
-  has no such memory.
+* **v1 accepts this.** v1 supports one base station per mesh. The relay forwards to
+  every other member of the bridge, so the race above is what two stations in one
+  mesh get, and an occasional double transmission is accepted. The private relay
+  has an overlap memory that sends a downlink to only one network of an overlapping
+  pair (zero duplicates in 400 runs in its tests), but it is off by default
+  (interfaces.md §12). The demo forwarder has no such memory.
 * **Slow settings.** When one line takes longer than the window (SF9 and slower at
-  BW62.5), there is a single slot, and only the relay's memory prevents the
-  duplicate.
+  BW62.5), there is a single slot, and both stations usually transmit.
 
 **Case 7.** The demo forwarder has no cap, so all 280 uplinks reach both receivers.
 Each receiver transmits:

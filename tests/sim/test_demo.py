@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import time
@@ -27,9 +28,10 @@ def test_sim_demo_exits_0_and_prints_the_timeline(capsys):
     assert len(tx_lines) == 3
     for crossing in CROSSINGS:
         assert sum(crossing in line for line in tx_lines) == 1, crossing
-    assert "relay forwards it from alpha to bravo" in out
+    assert "demo forwarder forwards it from alpha to bravo" in out
+    assert not re.search(r"\brelay\b", out.split("Summary")[0])   # the demo forwarder is never "relay"
     assert "stays in alpha: #Family is not a bridged channel" in out
-    assert "only Cat receives it; direct messages never reach a station or the relay" in out
+    assert "only Cat receives it; direct messages never reach a station or the demo forwarder" in out
     assert "does not send it up: it starts with [net]" in out
     assert "Crossed to the other mesh, each transmitted once (3)" in out
     assert "Stayed home (3)" in out
