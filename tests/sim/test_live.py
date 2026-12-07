@@ -90,6 +90,12 @@ def test_live_sim_say_uplink_downlink_status_and_stop(short_state):
         env = wire.Envelope.create("alpha", "friends", "Ann", "hi bravo", now - 1, now)
         relay.publish(DOWN, env.to_bytes(), qos=1)
         assert await until(lambda: sim.radio.sent and sim.users["Bob"].heard)
+        # drops, notices and local channels come from the core's hooks, not its counters
+        relay.publish(DOWN, env.to_bytes(), qos=1)                        # a redelivery
+        relay.publish("dusty/v1/notice/bravo", wire.Notice("overlap", now, other="charlie").to_bytes())
+        assert (await ask(sock, cmd="say", text="dinner at six", sender="Bob", channel="Family"))["ok"]
+        assert await until(lambda: any("stays in bravo" in x for x in lines)
+                           and any("drops" in x for x in lines) and any("notice" in x for x in lines))
         status = await ask(sock, cmd="status")
         seen["status"] = status
         for bad in ({"cmd": "say", "text": "x", "sender": "BaseStation"},
@@ -116,6 +122,9 @@ def test_live_sim_say_uplink_downlink_status_and_stop(short_state):
     assert 'Bob on #dusty: "hello from bravo"' in text
     assert "station bravo sends it to the relay (bridge friends)" in text
     assert 'station bravo transmits on #dusty: "[alpha] Ann: hi bravo"' in text
+    assert 'station bravo drops "Ann: hi bravo": already sent or queued (duplicate)' in text
+    assert "station bravo gets a relay notice: overlap with charlie" in text
+    assert "stays in bravo: #Family is not a bridged channel" in text
 
 
 def test_second_sim_up_for_the_same_network_is_refused(short_state):

@@ -1,4 +1,4 @@
-"""SimWorld: determinism, the forwarder seam (phase B), the enforced ACL (owner: T4)."""
+"""SimWorld: determinism, the forwarder seam, the enforced ACL (owner: T4)."""
 
 from __future__ import annotations
 
@@ -74,9 +74,10 @@ def test_loopback_forwarder_overwrites_origin_and_fans_out_to_other_members_only
 
 
 class RecordingForwarder:
-    """A stand-in with RelayCore's shape: no ``subscriptions`` attribute (so it gets the
-    defaults, status included), ``on_message(topic, payload, retain=False)``, ``tick()``,
-    ``next_wakeup()``, a ``last`` outcome, and notices among its publishes."""
+    """A forwarder that uses every optional part of the seam: no ``subscriptions``
+    attribute (so it gets the defaults, status included), ``on_message(topic, payload,
+    retain=False)``, ``tick()``, ``next_wakeup()``, a ``last`` result, and notices among
+    its publishes."""
 
     def __init__(self, world):
         self.world = world
@@ -91,7 +92,7 @@ class RecordingForwarder:
         if t.kind != topics.UP_BRIDGE:
             return []
         if b"blocked" in payload:
-            self.last = type("Outcome", (), {"result": "rejected", "reason": "test_policy"})()
+            self.last = type("Last", (), {"result": "rejected", "reason": "test_policy"})()
             notice = wire.Notice("rejected", int(self.world.clock()), bridge=t.name, detail="test")
             return [Forward(topics.notice(t.network), notice.to_bytes())]
         return [Forward(topics.down_bridge(n, t.name), payload)
@@ -105,7 +106,7 @@ class RecordingForwarder:
         return []
 
 
-def test_forwarder_seam_takes_a_relaycore_shaped_object():
+def test_forwarder_seam_takes_any_relay_core_with_on_message_and_tick():
     world = world_with(forwarder=RecordingForwarder)
     world.at(0, lambda: world.user("Ann").say("dusty", "through the seam"))
     world.at(30, lambda: world.user("Bob").say("dusty", "blocked by policy"))

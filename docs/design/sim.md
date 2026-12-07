@@ -90,8 +90,9 @@ about 60 ms.
 ### Determinism
 
 The clock starts at `T0 = 1765100000`. Every random source is
-`random.Random(f"{seed}:<part>")`: the air's loss draws per mesh and each station's
-jitter. String seeds hash the same way on every machine. All of a packet's draws
+`random.Random(f"{seed}:<part>")`: the air's loss draws per mesh, and each station's
+`rng` (which the station core keeps for callers; its transmit wait is a hash, not a
+random draw). String seeds hash the same way on every machine. All of a packet's draws
 happen when it is sent, in a fixed order. Ties in the callback queue run in the
 order they were scheduled. The result is that the same seed gives the same timeline
 and the same broker log (`test_same_seed_same_timeline`).
@@ -110,9 +111,17 @@ Every part records `Event`s into `world.timeline`. Fields: `t`, `where` (a mesh,
 | `down`, `drop_down`, `notice`, `status` | station | downlink queued (`detail` = the wait), downlink dropped (`reason`), relay notice, online/offline |
 | `forward`, `not_forwarded`, `relay_notice` | relay | forwarded to `to`, went nowhere (`reason`), a notice the forwarder sent |
 
-The station events come from comparing the core's `counters`, `drops_up`,
-`drops_down` and `notices` before and after each call. `describe(event, start)`
-prints one friendly line.
+The station events come from the core's public hooks, never its counters or private
+state:
+
+* `drop_up` and `drop_down` from `StationCore.on_drop`, which names the message
+  (`Drop(direction, reason, id, ckey, origin, bridge, channel, sender, text, detail)`);
+* `down` when the downlink is in `core.queued()` after the call and was not dropped
+  (`detail` = its `not_before` minus now);
+* `kept` when a heard message caused no action and no drop;
+* `notice` from the notice the station received on the bus.
+
+`describe(event, start)` prints one friendly line.
 
 ## 2. SimAir
 
@@ -161,7 +170,7 @@ network="", echo_own=False, readings=None, firmware="sim")`.
   Texts must fit one packet (`wire.on_air_budget(name)`). Names are 1–32 characters,
   with no `: ` and no control characters.
 
-## 4. The forwarder seam (phase B plugs in here)
+## 4. The forwarder seam
 
 ```python
 class Forwarder(Protocol):
@@ -179,25 +188,16 @@ class Forwarder(Protocol):
 * **Threading.** `ForwarderAgent` is thread-safe, so the same agent runs a forwarder
   on an `MqttBus` against a real broker (`test_two_sim_meshes_talk_through_the_loopback_forwarder_on_a_real_broker`).
 
-**Phase B.** The private `RelayCore` already has this shape: `on_message(topic,
-payload, retain=False)`, `tick()`, and `last` (an `Outcome`). So it drops in without
-an adapter, from the `dusty-relay` repo (this repo never imports `dusty_relay`):
-
-```python
-# in dusty-relay's tests
-world = SimWorld(seed=1, forwarder=lambda w: RelayCore(
-    <a relay config whose bridges are w.bridge_members()>, now_fn=w.clock))
-```
-
-What the world gives a forwarder factory:
+A relay core plugs into this seam with `on_message` and `tick`. The world hands a
+forwarder factory:
 
 * `w.clock` (call it for the virtual time);
 * `w.bridge_members()` (bridge to networks, in the order the stations were added);
 * `w.broker`, `w.logins()`, `w.station(net)` and `w.timeline`.
 
 Relay notices reach the stations' `on_notice` (counted in `core.notices`) and show
-on the timeline as `relay_notice` and `notice`. `test_forwarder_seam_takes_a_relaycore_shaped_object`
-pins all of this with a stand-in that has `RelayCore`'s shape.
+on the timeline as `relay_notice` and `notice`. `test_world.py`'s `RecordingForwarder`
+uses every optional part of the seam.
 
 **`LoopbackForwarder` is a demo forwarder, not a relay.** Its whole job:
 
@@ -228,12 +228,12 @@ It has no CLI, so it cannot be deployed by accident.
 | 3 | `test_case03_three_meshes_one_message_exactly_two_transmissions` | yes |
 | 4 | `test_case04_non_bridged_channel_and_direct_message_never_reach_bridge_topics[family-local, family-view-only]` | yes |
 | 5 | `test_case05_hand_typed_marker_is_not_sent_up` (T2 also tests it at station level) | yes |
-| 6 | `test_case06_uplink_...` (10 seeds), `test_case06_downlink_echo_rule_...`, `test_case06_every_duplicate_is_a_race_...`; **xfail** `test_case06_..._zero_duplicate_transmissions_with_default_jitter` | station-side half; see below |
+| 6 | `test_case06_uplink_...` (10 seeds), `test_case06_downlink_echo_rule_...[alpha, alpha2]`, `test_case06_before_the_relay_knows_the_overlap_...[16, 100]` (400 texts each) | station-side half; see below |
 | 7 | `test_case07_100_uplinks_in_a_minute_burst_4_then_12_per_hour_at_each_receiver` | station-side half |
 | 8 | `test_case08_airtime_cap_bites_before_the_count_limit_at_sf12` | yes |
 | 10 | `test_case10_station_offline_ten_minutes_no_burst_when_it_returns` | yes |
 | 14 | `test_case14_transmit_false_uplinks_flow_zero_transmissions` | yes |
-| 9, 11, 12, 13; the relay halves of 6 (overlap notices) and 7 (relay uplink cap) | the private `dusty-relay` repo, with `RelayCore` in this seam | phase B |
+| 9, 11, 12, 13; the relay halves of 6 (overlap notices and memory) and 7 (relay uplink cap) | the private relay repository, with its relay core in this seam | there |
 | 15, 16 | `tests/station/test_cases.py` (single station, T2) | T2 |
 
 **Case 6.** There are two stations, `alpha` and `alpha2`, on one mesh.
@@ -242,22 +242,29 @@ It has no CLI, so it cannot be deployed by accident.
   up. Bravo transmits it once: its second copy has the same `ckey` and is dropped as
   `duplicate`. Each alpha station drops the other's copy as `overlap`, because it
   heard the original on its own air.
-* **Downlink direction: a station-core gap.** Both alpha stations get bravo's line
-  at the same instant. Each waits `tx_delay_s + uniform(0, tx_jitter_s)` (2–3 s).
-  The later one drops its copy only if it has decoded the earlier one's line before
-  its own wait ends: the jitter gap must exceed airtime + delay, which is about
-  0.3 s for a short line at SF7/BW62.5.
-* **Measured duplicate rate.** With the default 1 s jitter, both stations transmit
-  in 193 of 400 seeds for a 16-byte text, and 310 of 400 for 100 bytes.
-* **How the tests cover it:**
-  * `test_case06_downlink_echo_rule_...`: T2's echo rule works whenever the gap
-    allows it.
-  * `test_case06_every_duplicate_is_a_race_...`: every duplicate is a race that no
-    station could have seen.
-  * The strict xfail test records the gap.
-* **Possible fixes.** Owner T2, or the relay in phase B:
-  * deterministic per-station transmit slots spaced by more than one line's airtime;
-  * or the relay sending a downlink to only one network of a known overlapping pair.
+* **Downlink direction, before the relay knows the two networks overlap.** Both
+  alpha stations get bravo's line at the same instant. Each waits `tx_delay_s` plus
+  its transmit slot (`dusty.station.transmit_slot`, station.md §3): the 1 s jitter
+  window is cut into slots more than one line's airtime + 0.25 s apart, and each
+  station picks one with `sha256(network|id)`. If the slots differ, the later station
+  hears the earlier one's line during its wait and drops its copy as `overlap`. If
+  they are the same, both transmit at the same moment.
+* **Measured duplicate rate** (400 runs, a different text per run, SF7/BW62.5):
+
+  | Text | Random jitter (before) | Slots (now) | Expected |
+  |---|---|---|---|
+  | 16 bytes | 193 / 400 | 122 / 400 | 1 in 3 (3 slots) |
+  | 100 bytes | 310 / 400 | 191 / 400 | 1 in 2 (2 slots) |
+
+  `test_case06_before_the_relay_knows_the_overlap_...` checks, run by run, that a
+  duplicate happens exactly when both stations' slots are the same.
+* **After the relay knows.** The relay remembers overlapping networks and sends a
+  downlink to only one of them, so there is no race left. That half is tested with
+  the relay core, outside this repo (zero duplicates in 400 runs). The demo forwarder
+  has no such memory.
+* **Slow settings.** When one line takes longer than the window (SF9 and slower at
+  BW62.5), there is a single slot, and only the relay's memory prevents the
+  duplicate.
 
 **Case 7.** The demo forwarder has no cap, so all 280 uplinks reach both receivers.
 Each receiver transmits:
@@ -303,8 +310,9 @@ dusty sim down --network bravo                          # or Ctrl-C
 * T2's real `Station` runner on a station `SimRadio`;
 * an `MqttBus` logged in as the network.
 
-The bus is wrapped in a `TapBus` so the timeline can show uplinks and downlinks.
-Drop reasons are read from the core's counters every 0.25 s. The mesh has the
+The bus is wrapped in a `TapBus` and the radio in a `TapRadio`, so the timeline can
+show uplinks, downlinks, notices and messages that stay home. Drops come from the
+core's `on_drop` hook, which names the message. The mesh has the
 channels `Public`, the bridged channel, and `Family` (a local channel for trying a
 non-bridged message). The store is a `MemoryStore` and there is no state file, so a
 simulated mesh leaves nothing behind.
@@ -363,17 +371,13 @@ How `say` behaves:
   * removes stale sockets;
   * exits 1 only if the named network was not running.
 
-## 8. Notes for T2 (things that made simulation awkward)
+## 8. What the station core gives the simulator
 
-1. **The case 6 downlink race** (section 5). This is the one real gap.
-2. **No public view of the transmit queue.** To say *which* message a `tick()` drop
-   was about, the world reads `StationCore._queue`, defensively: if the attribute
-   goes away, the timeline only loses that detail. A public `queued()` accessor that
-   returns (envelope, not_before) would remove this.
-3. **Drops are counters only.** The core says why it dropped something but not
-   what. The world infers it by comparing counters before and after each call. A
-   drop callback, or a list of recent drops, would be simpler.
-4. **A small mismatch with station.md.** `on_publish_failed` returns `None`, not
-   `[]` as station.md §1 says. The world handles both.
-5. **The clock contract held throughout.** `next_wakeup()` never spun in any test,
-   and running the core on a virtual clock needed nothing else.
+Everything the world needs is public; it reads no private attribute and diffs no
+counter:
+
+* `on_drop` (a callback with a `Drop` that names the message) for every drop;
+* `queued()` (read-only `QueuedDownlink` views) for the wait of a queued downlink;
+* `on_publish_failed` returns `[]` like every other event method;
+* the clock contract: `next_wakeup()` never spun in any test, and running the core
+  on a virtual clock needed nothing else.

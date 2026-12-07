@@ -16,7 +16,6 @@ Everything that happens is printed as a timeline line.
 from __future__ import annotations
 
 import asyncio
-import collections
 import json
 import os
 import random
@@ -27,8 +26,8 @@ from typing import Callable
 from .. import topics, wire
 from ..bus import Bus, BusMessage
 from ..config import StationConfig
-from ..radio.base import channel_key
-from ..station import MemoryStore, Station
+from ..radio.base import ChannelMessage, channel_key
+from ..station import Drop, MemoryStore, Station
 from . import control
 from . import timeline as tl
 from .air import MeshSettings, SimAir
@@ -36,7 +35,6 @@ from .clock import RealTimeScheduler
 from .radio import SimRadio, check_radio_name
 
 LOCAL_CHANNEL = "Family"      # a channel the simulated mesh has but never bridges
-WATCH_EVERY_S = 0.25
 
 
 def mesh_channels(cfg: StationConfig) -> list[str]:
@@ -91,6 +89,24 @@ class TapBus:
         self.inner.on_connect(callback)
 
 
+class TapRadio:
+    """A radio wrapper that shows every radio event to ``on_event_seen`` before the
+    station gets it. Everything else passes through to the inner radio."""
+
+    def __init__(self, inner, on_event_seen: Callable[[object], None]):
+        self.inner = inner
+        self.on_event_seen = on_event_seen
+
+    def __getattr__(self, name: str):
+        return getattr(self.inner, name)
+
+    async def start(self, on_event) -> None:
+        async def tapped(ev) -> None:
+            self.on_event_seen(ev)
+            await on_event(ev)
+        await self.inner.start(tapped)
+
+
 class LiveSim:
     """One simulated mesh and its real ``Station`` on real time. ``await run(stop)``.
 
@@ -138,16 +154,15 @@ class LiveSim:
         server = None
         if self.socket is not None:
             server = await control.serve(self.socket, self.handle)   # refuses a second sim up
-        self.station = Station(self.cfg, self.radio, TapBus(self.bus, self._on_up, self._on_down),
+        self.station = Station(self.cfg, TapRadio(self.radio, self._on_radio_event),
+                               TapBus(self.bus, self._on_up, self._on_down),
                                store=MemoryStore(), clock=self.clock, rng=self.rng, state_file=False,
                                **self.station_kwargs)
+        self.station.core.on_drop = self._on_drop     # the runner's core, on this loop's thread
         self.serving.set()
-        watcher = loop.create_task(self._watch())
         try:
             await self.station.run(self.stop_event)
         finally:
-            watcher.cancel()
-            await asyncio.gather(watcher, return_exceptions=True)
             if server is not None:
                 server.close()
                 await server.wait_closed()
@@ -254,30 +269,25 @@ class LiveSim:
                 self._ev(tl.DOWN, bridge=t.name, text="(not a valid envelope)")
                 return
             self._ev(tl.DOWN, bridge=t.name, text=env.text, sender=env.sender, origin=env.origin)
+        elif t.kind == topics.NOTICE:
+            try:
+                n = wire.Notice.from_json(msg.payload)
+            except wire.WireError:
+                return
+            self._ev(tl.NOTICE, reason=n.kind, detail=n.other, bridge=n.bridge)
 
-    async def _watch(self) -> None:
-        """Print drops and notices as the station counts them (the runner owns the
-        core, so the reasons come from its counters)."""
-        core = self.station.core
-        up0, down0 = collections.Counter(core.drops_up), collections.Counter(core.drops_down)
-        kept0, notices0 = core.counters["kept_home"], collections.Counter(core.notices)
-        while True:
-            await asyncio.sleep(WATCH_EVERY_S)
-            for reason, n in sorted((core.drops_up - up0).items()):
-                for _ in range(n):
-                    self._ev(tl.DROP_UP, reason=reason)
-            for reason, n in sorted((core.drops_down - down0).items()):
-                for _ in range(n):
-                    self._ev(tl.DROP_DOWN, reason=reason)
-            for _ in range(core.counters["kept_home"] - kept0):
-                last = self.radio.heard[-1] if self.radio.heard else None
-                self._ev(tl.KEPT, channel=last.channel_name if last else "?",
-                         text=last.text if last else "", sender=last.sender if last else "")
-            n_new = sum((core.notices - notices0).values())
-            for n in (list(core.last_notices)[-n_new:] if n_new else []):
-                self._ev(tl.NOTICE, reason=n.get("kind", ""), detail=n.get("other", ""))
-            up0, down0 = collections.Counter(core.drops_up), collections.Counter(core.drops_down)
-            kept0, notices0 = core.counters["kept_home"], collections.Counter(core.notices)
+    def _on_drop(self, d: Drop) -> None:
+        if d.direction == "up":
+            self._ev(tl.DROP_UP, reason=d.reason, text=d.text, sender=d.sender, channel=d.channel)
+        else:
+            self._ev(tl.DROP_DOWN, reason=d.reason, text=d.text, sender=d.sender, origin=d.origin,
+                     bridge=d.bridge)
+
+    def _on_radio_event(self, ev) -> None:
+        """A channel the station neither bridges nor shows: the message stays home."""
+        if isinstance(ev, ChannelMessage) and self.cfg.bridge_for_channel(ev.channel_name) is None \
+                and self.cfg.view_for_channel(ev.channel_name) is None:
+            self._ev(tl.KEPT, channel=ev.channel_name, text=ev.text, sender=ev.sender)
 
 
-__all__ = ["LOCAL_CHANNEL", "LiveSim", "TapBus", "mesh_channels"]
+__all__ = ["LOCAL_CHANNEL", "LiveSim", "TapBus", "TapRadio", "mesh_channels"]

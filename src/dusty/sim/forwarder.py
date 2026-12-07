@@ -1,6 +1,6 @@
 """The forwarder seam, and the public demo forwarder.
 
-The relay server is private (``dusty-relay``). The simulator only needs
+The relay server is not in this repo. The simulator only needs
 *something* in the relay's place that reads uplinks and publishes downlinks, so
 it takes a pluggable :class:`Forwarder`:
 
@@ -8,9 +8,9 @@ it takes a pluggable :class:`Forwarder`:
   meshes talk. **It is a demo forwarder, not a relay**: no logins of its own,
   no membership policy, no dedup, no overlap detection, no rate limit, no
   notices. Never deploy it.
-* The private ``RelayCore`` (phase B) plugs into the same seam unchanged: it has
-  the same ``on_message(topic, payload, retain=False)`` and ``tick()`` methods
-  and returns objects with ``topic``, ``payload``, ``retain`` and ``qos``.
+* A relay core plugs into the same seam: anything with
+  ``on_message(topic, payload, retain=False)`` and ``tick()`` that return
+  objects with ``topic``, ``payload``, ``retain`` and ``qos``.
 
 :class:`ForwarderAgent` connects any forwarder to a :class:`~dusty.bus.Bus`
 under the ``relay`` login: an ``InMemoryBus`` in ``SimWorld``, or an

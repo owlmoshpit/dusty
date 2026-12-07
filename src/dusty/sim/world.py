@@ -8,8 +8,8 @@ Everything runs in one thread on a :class:`~dusty.sim.clock.VirtualClock`:
   :class:`~dusty.sim.radio.SimRadio`, logged in to one
   :class:`~dusty.bus.InMemoryBroker` as its network, with the reference ACL
   (``contracts/relay/acl``) enforced;
-* a forwarder (by default the demo :class:`~dusty.sim.forwarder.LoopbackForwarder`;
-  in phase B the private ``RelayCore``) is logged in as ``relay``.
+* a forwarder (by default the demo :class:`~dusty.sim.forwarder.LoopbackForwarder`,
+  or any relay core with ``on_message``/``tick``) is logged in as ``relay``.
 
 :meth:`SimWorld.run_until` jumps from one due thing to the next: a packet
 arriving, a scripted action, or a station's ``next_wakeup()`` (the clock
@@ -29,7 +29,6 @@ docs/design/sim.md describes the model and the forwarder seam.
 
 from __future__ import annotations
 
-import collections
 import json
 import random
 from typing import Callable, Iterable
@@ -38,7 +37,7 @@ from .. import config as _config
 from .. import contracts_dir, topics, wire
 from ..bus import BusMessage, InMemoryBroker, InMemoryBus
 from ..radio.base import ChannelMessage, TelemetryReading
-from ..station import MemoryStore, Publish, RequestReadings, StationCore, Transmit
+from ..station import Drop, MemoryStore, Publish, RequestReadings, StationCore, Transmit
 from . import timeline as tl
 from .air import MeshSettings, SimAir
 from .clock import T0, VirtualClock, run_now
@@ -86,11 +85,13 @@ class SimStation:
         self.store = MemoryStore()
         self.core: StationCore | None = None
         self.bus: InMemoryBus | None = None
+        self._call_drops: list[Drop] = []     # drops reported during the current core call
 
     # ------------------------------------------------------------------ wiring
     def start(self, broker: InMemoryBroker) -> None:
         info = run_now(self.radio.info())
-        self.core = StationCore(self.cfg, info, self.world.clock, store=self.store, rng=self.rng)
+        self.core = StationCore(self.cfg, info, self.world.clock, store=self.store, rng=self.rng,
+                                on_drop=self._on_drop)
         self.bus = broker.client(self.network, self.network, self.world.password(self.network))
         topic, payload = self.core.will()
         self.bus.set_will(topic, payload, retain=True, qos=1)
@@ -118,13 +119,18 @@ class SimStation:
             self._call(self.core.on_telemetry, ev)
 
     def _on_bus(self, msg: BusMessage) -> None:
-        env = None
+        env = notice = None
         try:
-            if topics.parse(msg.topic).kind == topics.DOWN_BRIDGE:
+            kind = topics.parse(msg.topic).kind
+            if kind == topics.DOWN_BRIDGE:
                 env = wire.from_json(msg.payload, verify_ids=False)
+            elif kind == topics.NOTICE:
+                notice = wire.Notice.from_json(msg.payload)
         except (topics.TopicError, wire.WireError):
             pass
         self._call(self.core.on_bus_message, msg.topic, msg.payload, env=env)
+        if notice is not None:
+            self._ev(tl.NOTICE, reason=notice.kind, detail=notice.other, bridge=notice.bridge)
 
     # ------------------------------------------------------------------ actions
     def _execute(self, actions: list) -> None:
@@ -136,7 +142,7 @@ class SimStation:
                     self._note_publish(a)
                 ok = self.bus.publish(a.topic, a.payload, retain=a.retain, qos=a.qos)
                 if not ok:
-                    self._call(lambda a=a: self.core.on_publish_failed(a) or [], publish=a)
+                    self._call(self.core.on_publish_failed, a)
             elif isinstance(a, Transmit):
                 result = run_now(self.radio.send_channel(a.channel, a.text))
                 self._call(self.core.on_sent, a, result)
@@ -145,14 +151,21 @@ class SimStation:
                 self._call(self.core.on_readings, a.node, reading)
 
     def _call(self, fn, *args, heard: ChannelMessage | None = None,
-              env: wire.Envelope | None = None, publish: Publish | None = None) -> None:
-        """Call a core method, record what changed, carry out the actions."""
-        core = self.core
-        before = (collections.Counter(core.counters), collections.Counter(core.drops_up),
-                  collections.Counter(core.drops_down), collections.Counter(core.notices))
-        queued_before = _queued(core)
+              env: wire.Envelope | None = None) -> None:
+        """Call a core method, record what it did, carry out the actions.
+
+        Drops arrive through ``on_drop`` while the core runs. A heard message that
+        caused no action and no drop stayed home; a downlink that is in
+        ``core.queued()`` afterwards and was not dropped was queued."""
+        self._call_drops = []
         actions = fn(*args) or []
-        self._record(before, queued_before, actions, heard, env, publish)
+        if heard is not None and not actions and not self._call_drops:
+            self._ev(tl.KEPT, text=heard.text, sender=heard.sender, channel=heard.channel_name)
+        if env is not None and not any(d.id == env.id for d in self._call_drops):
+            q = next((q for q in self.core.queued() if q.id == env.id), None)
+            if q is not None:
+                self._ev(tl.DOWN, text=env.text, sender=env.sender, origin=env.origin, bridge=env.bridge,
+                         detail=f"{max(0.0, q.not_before - self.world.clock()):.1f}")
         self._execute(actions)
 
     # ------------------------------------------------------------------ timeline
@@ -160,41 +173,14 @@ class SimStation:
         self.world.timeline.add(tl.Event(self.world.clock(), self.mesh.name, kind, who=self.network,
                                          network=self.network, **kw))
 
-    def _record(self, before, queued_before, actions, heard, env, publish) -> None:
-        core = self.core
-        counters0, up0, down0, notices0 = before
-        msg_kw = {}
-        if heard is not None:
-            msg_kw = {"text": heard.text, "sender": heard.sender, "channel": heard.channel_name}
-        elif publish is not None:
-            msg_kw = _publish_fields(publish)
-        if core.counters["kept_home"] > counters0["kept_home"]:
-            self._ev(tl.KEPT, **msg_kw)
-        for reason, n in sorted((core.drops_up - up0).items()):
-            for _ in range(n):
-                self._ev(tl.DROP_UP, reason=reason, **msg_kw)
-        if core.counters["queued"] > counters0["queued"] and env is not None:
-            wait = next((nb for e, nb in _queued(core) if e.id == env.id), None)
-            self._ev(tl.DOWN, text=env.text, sender=env.sender, origin=env.origin, bridge=env.bridge,
-                     detail="" if wait is None else f"{max(0.0, wait - self.world.clock()):.1f}")
-        dropped = (core.drops_down - down0)
-        if dropped:
-            sent = {a.id for a in actions if isinstance(a, Transmit)}
-            now_ids = {e.id for e, _ in _queued(core)}
-            gone = [e for e, _ in queued_before if e.id not in now_ids and e.id not in sent]
-            if env is not None and all(e.id != env.id for e, _ in _queued(core)) \
-                    and core.counters["queued"] == counters0["queued"]:
-                gone.append(env)        # the new downlink itself was refused
-            reasons = [r for r, n in sorted(dropped.items()) for _ in range(n)]
-            for i, reason in enumerate(reasons):
-                e = gone[i] if i < len(gone) else None
-                kw = {"text": e.text, "sender": e.sender, "origin": e.origin, "bridge": e.bridge} if e else {}
-                self._ev(tl.DROP_DOWN, reason=reason, **kw)
-        n_new = sum((core.notices - notices0).values())
-        if n_new:
-            for n in list(core.last_notices)[-n_new:]:
-                self._ev(tl.NOTICE, reason=n.get("kind", ""), detail=n.get("other", ""),
-                         bridge=n.get("bridge", ""))
+    def _on_drop(self, d: Drop) -> None:
+        self._call_drops.append(d)
+        if d.direction == "up":
+            self._ev(tl.DROP_UP, reason=d.reason, text=d.text, sender=d.sender, channel=d.channel,
+                     bridge=d.bridge)
+        else:
+            self._ev(tl.DROP_DOWN, reason=d.reason, text=d.text, sender=d.sender, origin=d.origin,
+                     bridge=d.bridge)
 
     def _note_publish(self, a: Publish) -> None:
         try:
@@ -211,18 +197,6 @@ class SimStation:
             except wire.WireError:
                 state = "?"
             self._ev(tl.STATUS, reason=state)
-
-
-def _queued(core) -> list[tuple[wire.Envelope, float]]:
-    """(envelope, not_before) of the core's transmit queue.
-
-    Reads ``StationCore._queue``: the core has no public accessor for queued
-    items, and the timeline wants to say which message a drop was about. If the
-    attribute ever goes away, the timeline just loses that detail."""
-    try:
-        return [(item.env, float(item.not_before)) for item in getattr(core, "_queue", [])]
-    except (AttributeError, TypeError, ValueError):   # pragma: no cover - defensive
-        return []
 
 
 def _json(payload: bytes) -> dict:

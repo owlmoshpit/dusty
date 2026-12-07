@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import collections
 import hashlib
+import json
 import logging
 import math
 import random
@@ -36,6 +37,9 @@ SENSOR_STAGGER_S = 20.0       # first polls of several sensors are this far apar
 PRUNE_EVERY_S = 600.0         # how often old records are forgotten
 MAX_OVERLAP_KEYS = 5000       # bound on remembered heard ckeys / echoes
 MIN_ECHO_PREFIX = 16          # truncated echo lines compare on at least this many characters
+SLOT_MARGIN_S = 0.25          # transmit slots: room beyond one line's airtime (air delay, the
+                              # companion's report of what it heard, estimate error)
+SLOT_GRID_S = 0.05            # slot spacing is rounded up to this, so stations agree on it
 
 # Drop reasons, uplink (counted in StationCore.drops_up).
 UP_OWN_TX = "own_tx"                # our own transmission reported back, or sender == our radio name
@@ -58,6 +62,50 @@ DOWN_RATE_LIMITED = "rate_limited"
 DOWN_AIRTIME = "airtime"
 
 
+@dataclass(frozen=True)
+class Drop:
+    """A message the core dropped, passed to ``StationCore.on_drop`` (logs, the simulator).
+
+    ``direction`` is ``"up"`` (heard on air, not sent up; counted in ``drops_up``)
+    or ``"down"`` (from the relay, not transmitted; counted in ``drops_down``).
+    Fields the core does not know are empty: an uplink drop has no id unless an
+    envelope was built, an unparsable downlink has none at all."""
+
+    direction: str
+    reason: str
+    id: str = ""
+    ckey: str = ""
+    origin: str = ""
+    bridge: str = ""
+    channel: str = ""
+    sender: str = ""
+    text: str = ""
+    detail: str = ""
+
+
+@dataclass(frozen=True)
+class QueuedDownlink:
+    """A read-only view of one item in the transmit queue (``StationCore.queued()``)."""
+
+    envelope: wire.Envelope
+    bridge: str            # bridge name
+    channel: str           # local channel it will go out on
+    line: str              # the on-air string, already truncated
+    airtime_s: float
+    received_at: float
+    not_before: float      # receive time + tx_delay_s + this station's slot
+    expires_at: float
+    blocked_by: str = ""   # the limit that held it back the last time it was due
+
+    @property
+    def id(self) -> str:
+        return self.envelope.id
+
+    @property
+    def ckey(self) -> str:
+        return self.envelope.ckey
+
+
 @dataclass
 class _Queued:
     env: wire.Envelope
@@ -76,20 +124,24 @@ class StationCore:
     ``config``: the validated station config. ``radio_info``: the radio's
     settings and name, or None while the radio is not up (the runner calls
     :meth:`on_radio` when it is). ``now_fn``: unix seconds. ``store``: where
-    transmitted ids live (default: in memory). ``rng``: jitter source.
+    transmitted ids live (default: in memory). ``rng``: kept for callers; the
+    transmit wait no longer uses it (see :func:`transmit_slot`).
     ``camera_patterns``: compiled lines.toml uplink patterns (default: the
-    contract's).
+    contract's). ``on_drop``: called with a :class:`Drop` for every message
+    dropped (also settable as an attribute after construction).
     """
 
     def __init__(self, config: StationConfig, radio_info: RadioInfo | None,
                  now_fn: Callable[[], float], *, store: TxStore | None = None,
-                 rng: random.Random | None = None, camera_patterns=None):
+                 rng: random.Random | None = None, camera_patterns=None,
+                 on_drop: Callable[[Drop], None] | None = None):
         self.cfg = config
         self.net = config.network
         self.lim = config.limits
         self.now = now_fn
         self.store: TxStore = store if store is not None else MemoryStore()
         self.rng = rng if rng is not None else random.Random()
+        self.on_drop = on_drop
         self.patterns = default_patterns() if camera_patterns is None else tuple(camera_patterns)
         self.radio_info = radio_info
         self.radio_state = "up" if radio_info is not None else "unknown"
@@ -157,7 +209,7 @@ class StationCore:
         except wire.WireError:
             return self._drop_up(UP_INVALID, msg)
         if not self._first_time(env.id):
-            return self._drop_up(UP_DUPLICATE, msg)
+            return self._drop_up(UP_DUPLICATE, msg, env)
         self.counters["up_bridge"] += 1
         return [self._publish(topics.up_bridge(self.net, bridge.name), env.to_bytes(), qos=1)]
 
@@ -229,9 +281,10 @@ class StationCore:
         text = wire.format_on_air(env, self._on_air_budget())
         if self._overlaps(env, bridge, text, now):
             return self._drop_down(DOWN_OVERLAP, env)
-        item = _Queued(env=env, bridge=bridge, text=text, airtime_s=self._airtime_of(text),
-                       received_at=now,
-                       not_before=now + self.lim.tx_delay_s + self.rng.uniform(0.0, self.lim.tx_jitter_s),
+        cost = self._airtime_of(text)
+        item = _Queued(env=env, bridge=bridge, text=text, airtime_s=cost, received_at=now,
+                       not_before=now + self.lim.tx_delay_s
+                       + transmit_slot(self.net, env.id, cost, self.lim.tx_jitter_s),
                        expires_at=min(float(env.heard_at), now) + self.lim.max_age_s)
         ready, reason = self._ready_at(item, now)
         if max(ready, item.not_before) >= item.expires_at:
@@ -270,8 +323,9 @@ class StationCore:
             log.info("transmitted on %s (%s, %.2f s on air): %s", tx.channel, tx.id, tx.airtime_s, tx.text)
         else:
             reason = result.reason or "error"
-            self.drops_down[f"send_{reason}"] += 1
             log.warning("radio refused a transmission on %s (%s): %s", tx.channel, tx.id, reason)
+            self._dropped("down", f"send_{reason}", id=tx.id, ckey=tx.ckey, origin=tx.origin,
+                          bridge=tx.bridge, channel=tx.channel, text=tx.text)
         return []
 
     # ------------------------------------------------------------------ connection and radio state
@@ -297,16 +351,20 @@ class StationCore:
             return [self._status("online")]
         return []
 
-    def on_publish_failed(self, action: Publish) -> None:
-        """The runner could not publish (bus disconnected). Uplinks are dropped, not queued."""
+    def on_publish_failed(self, action: Publish) -> list[Action]:
+        """The runner could not publish (bus disconnected). Uplinks are dropped, not
+        queued. Returns ``[]`` like every other event method."""
         try:
-            kind = topics.parse(action.topic).kind
+            t = topics.parse(action.topic)
         except topics.TopicError:
-            kind = ""
-        if kind == topics.STATUS:
+            t = None
+        if t is not None and t.kind == topics.STATUS:
             self.counters["status_not_sent"] += 1
-        else:
-            self.drops_up[UP_NOT_CONNECTED] += 1
+            return []
+        fields = _payload_fields(action.payload)
+        if t is not None and t.kind == topics.UP_BRIDGE:
+            fields["bridge"] = t.name
+        return self._dropped("up", UP_NOT_CONNECTED, **fields)
 
     def shutdown(self) -> list[Action]:
         """Clean stop: the retained ``offline`` status to publish before closing the bus."""
@@ -368,6 +426,14 @@ class StationCore:
     def queue_length(self) -> int:
         return len(self._queue)
 
+    def queued(self) -> tuple[QueuedDownlink, ...]:
+        """The transmit queue, oldest first, as read-only views."""
+        return tuple(QueuedDownlink(envelope=q.env, bridge=q.bridge.name, channel=q.bridge.channel,
+                                    line=q.text, airtime_s=q.airtime_s, received_at=q.received_at,
+                                    not_before=q.not_before, expires_at=q.expires_at,
+                                    blocked_by=q.blocked_by)
+                     for q in self._queue)
+
     def snapshot(self) -> dict:
         """Counters, limits and state as plain JSON-able data (the state file)."""
         now = self.now()
@@ -415,14 +481,27 @@ class StationCore:
     def _radio_ok(self) -> bool:
         return self.radio_state == "up" and self.radio_info is not None
 
-    def _drop_up(self, reason: str, msg: ChannelMessage) -> list[Action]:
-        self.drops_up[reason] += 1
+    def _drop_up(self, reason: str, msg: ChannelMessage, env: wire.Envelope | None = None) -> list[Action]:
         log.debug("not sent up (%s): %s on %r", reason, msg.sender or "?", msg.channel_name)
-        return []
+        return self._dropped("up", reason, id=env.id if env else "", ckey=env.ckey if env else "",
+                             channel=msg.channel_name, sender=msg.sender, text=msg.text)
 
     def _drop_down(self, reason: str, env: wire.Envelope | None = None, detail: str = "") -> list[Action]:
-        self.drops_down[reason] += 1
         log.debug("downlink dropped (%s) %s %s", reason, env.id if env else "", detail)
+        if env is None:
+            return self._dropped("down", reason, detail=detail)
+        return self._dropped("down", reason, id=env.id, ckey=env.ckey, origin=env.origin,
+                             bridge=env.bridge, sender=env.sender, text=env.text, detail=detail)
+
+    def _dropped(self, direction: str, reason: str, **fields: str) -> list[Action]:
+        """Count a drop and tell ``on_drop``. A failing callback is logged, never raised:
+        the core's state is already updated."""
+        (self.drops_up if direction == "up" else self.drops_down)[reason] += 1
+        if self.on_drop is not None:
+            try:
+                self.on_drop(Drop(direction, reason, **fields))
+            except Exception:  # noqa: BLE001
+                log.exception("on_drop callback failed")
         return []
 
     def _is_own(self, msg: ChannelMessage, now: float) -> bool:
@@ -568,10 +647,47 @@ class StationCore:
             payload = wire.SensorMessage(origin=self.net, node=reading.node, readings=readings,
                                          heard_at=heard_at).to_bytes()
         except wire.WireError:
-            self.drops_up[UP_INVALID] += 1
-            return []
+            return self._dropped("up", UP_INVALID, sender=reading.node)
         self.counters["up_sensor"] += 1
         return [self._publish(topics.up_sensor(self.net, reading.node), payload)]
+
+
+def transmit_slot(network: str, msg_id: str, airtime_s: float, jitter_s: float) -> float:
+    """This station's extra wait for a downlink, in ``[0, jitter_s]`` (PLAN §3.6).
+
+    Two stations on one mesh get the same downlink at about the same moment.
+    Whichever transmits first is heard by the other, which then drops its copy;
+    that only works if their transmit times differ by more than one line's
+    airtime. So the jitter window is cut into slots at least ``airtime_s +
+    SLOT_MARGIN_S`` apart (rounded up to ``SLOT_GRID_S``), spread evenly over
+    the window, and each station picks one with a hash of its network name and
+    the message id. Two stations collide only when they pick the same slot
+    (1 in K; K = 3 for a short line at SF7/BW62.5, 2 for a 100-byte one). A
+    line longer than the window (SF9 and slower) leaves one slot: there the
+    relay's overlap memory is what keeps the second station quiet.
+
+    Deterministic: a redelivery, a restart or another process computes the same
+    slot (``hashlib``, not the per-process salted ``hash``)."""
+    if jitter_s <= 0:
+        return 0.0
+    spacing = math.ceil(max(0.0, airtime_s + SLOT_MARGIN_S) / SLOT_GRID_S - 1e-9) * SLOT_GRID_S
+    slots = int(jitter_s / spacing + 1e-9) + 1 if spacing > 0 else 1
+    if slots < 2:
+        return 0.0
+    h = int.from_bytes(hashlib.sha256(f"{network}|{msg_id}".encode()).digest()[:8], "big")
+    return (h % slots) * jitter_s / (slots - 1)
+
+
+def _payload_fields(payload: bytes) -> dict[str, str]:
+    """id, sender, text and channel of a JSON payload, as far as it has them."""
+    try:
+        d = json.loads(payload)
+    except (ValueError, UnicodeDecodeError, TypeError):
+        return {}
+    if not isinstance(d, dict):
+        return {}
+    return {k: d[k] for k in ("id", "ckey", "origin", "channel", "sender", "text")
+            if isinstance(d.get(k), str)}
 
 
 def same_on_air(a: str, b: str) -> bool:
@@ -591,6 +707,7 @@ def same_on_air(a: str, b: str) -> bool:
 
 
 __all__ = [
+    "Drop", "QueuedDownlink", "SLOT_MARGIN_S", "transmit_slot",
     "DOWN_AIRTIME", "DOWN_DUPLICATE", "DOWN_INVALID", "DOWN_OVERLAP", "DOWN_OWN_ORIGIN",
     "DOWN_QUEUE_FULL", "DOWN_RADIO_DOWN", "DOWN_RATE_LIMITED", "DOWN_STALE", "DOWN_TRANSMIT_OFF",
     "DOWN_UNKNOWN_BRIDGE", "StationCore", "UP_DUPLICATE", "UP_INVALID", "UP_MARKER",

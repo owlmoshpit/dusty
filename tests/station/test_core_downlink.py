@@ -9,6 +9,7 @@ import pytest
 from dusty import wire
 from dusty.radio.base import SendResult
 from dusty.station import MemoryStore, Transmit, same_on_air
+from dusty.station.core import SLOT_MARGIN_S, transmit_slot
 from station.kit import DOWN, INFO, NOTICE, T0, drain, env, heard, make_cfg, make_core, transmits
 
 
@@ -32,14 +33,83 @@ def test_downlink_waits_two_to_three_seconds_then_transmits_the_on_air_line(cloc
     assert tx.not_before == wake and tx.airtime_s > 0
 
 
-def test_jitter_comes_from_the_injected_rng(clock):
+def test_transmit_slot_is_a_hash_of_network_and_message_not_the_rng(clock):
+    """Replaces the random jitter: the wait is tx_delay_s plus a slot picked
+    with sha256(network|id), so it is the same for any rng, process or restart."""
     a = make_core(clock, seed=1)
-    b = make_core(clock, seed=1)
-    c = make_core(clock, seed=2)
-    for core in (a, b, c):
+    b = make_core(clock, seed=2)
+    for core in (a, b):
         core.on_downlink(DOWN, env().to_bytes())
-    when = [core._queue[0].not_before for core in (a, b, c)]
-    assert when[0] == when[1] != when[2]
+    (qa,), (qb,) = a.queued(), b.queued()
+    assert qa.not_before == qb.not_before
+    e = env()
+    assert qa.not_before == T0 + 2.0 + transmit_slot("alpha", e.id, qa.airtime_s, 1.0)
+
+
+def test_transmit_slots_are_spread_over_the_window_and_more_than_a_line_apart():
+    import math
+
+    for airtime_s, k in ((0.222, 3), (0.508, 2), (0.9, 1), (5.4, 1)):
+        offsets = {transmit_slot(net, f"{i:016x}", airtime_s, 1.0)
+                   for net in ("alpha", "alpha2", "bravo") for i in range(200)}
+        assert len(offsets) == k and min(offsets) == 0.0
+        assert max(offsets) == (1.0 if k > 1 else 0.0)                 # never past tx_jitter_s
+        gaps = [y - x for x, y in zip(sorted(offsets), sorted(offsets)[1:])]
+        assert all(g >= airtime_s + SLOT_MARGIN_S for g in gaps)
+    assert transmit_slot("alpha", "x", 0.2, 0.0) == 0.0                 # no jitter, no slots
+    picks = [transmit_slot("alpha", f"{i:016x}", 0.222, 1.0) for i in range(3000)]
+    assert all(math.isclose(picks.count(o) / 3000, 1 / 3, abs_tol=0.04) for o in set(picks))
+
+
+def test_queued_is_a_read_only_view_of_the_queue(clock):
+    core = make_core(clock)
+    e = env()
+    core.on_downlink(DOWN, e.to_bytes())
+    (q,) = core.queued()
+    assert (q.id, q.ckey, q.bridge, q.channel, q.line) == (e.id, e.ckey, "friends", "dusty",
+                                                            "[bravo] Bob: at the trailhead")
+    assert q.received_at == T0 and q.expires_at == T0 + 120 and q.envelope == e
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        q.not_before = 0.0                                              # type: ignore[misc]
+    assert core.queue_length == 1
+
+
+def test_on_drop_names_the_message_for_every_drop(clock):
+    seen = []
+    core = make_core(clock)
+    core.on_drop = seen.append
+    stale = env(text="old news", heard_at=T0 - 121)
+    core.on_downlink(DOWN, stale.to_bytes())
+    core.on_downlink(DOWN, b"not json")
+    core.on_heard(heard(text="[bravo] Bob: relayed"))
+    core.on_publish_failed(core.on_heard(heard(text="lost on the way"))[0])
+    tx = Transmit("dusty", "[bravo] Bob: x", T0, id="i1", ckey="c1", bridge="friends", origin="bravo")
+    core.on_sent(tx, SendResult(False, "radio_error"))
+    got = [(d.direction, d.reason, d.id, d.text) for d in seen]
+    assert got == [("down", "stale", stale.id, "old news"), ("down", "invalid", "", ""),
+                   ("up", "marker", "", "[bravo] Bob: relayed"),
+                   ("up", "not_connected", got[3][2], "lost on the way"),
+                   ("down", "send_radio_error", "i1", "[bravo] Bob: x")]
+    assert len(got[3][2]) == 16                                         # the envelope's id
+    assert seen[3].bridge == "friends" and seen[3].sender == "Bob"
+    assert core.drops_down == {"stale": 1, "invalid": 1, "send_radio_error": 1}
+    assert core.drops_up == {"marker": 1, "not_connected": 1}
+
+
+def test_on_publish_failed_returns_an_empty_list(clock):
+    core = make_core(clock)
+    (status,) = core.on_connected()
+    assert core.on_publish_failed(status) == [] and core.counters["status_not_sent"] == 1
+
+
+def test_a_failing_on_drop_callback_does_not_break_the_core(clock):
+    def boom(_):
+        raise RuntimeError("boom")
+
+    core = make_core(clock)
+    core.on_drop = boom
+    assert core.on_downlink(DOWN, b"not json") == []
+    assert core.drops_down["invalid"] == 1
 
 
 def test_stale_downlink_is_dropped(clock):

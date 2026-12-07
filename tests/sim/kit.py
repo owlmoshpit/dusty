@@ -53,14 +53,4 @@ def heard_relayed(radio) -> list[str]:
     return [line for line in radio.heard_lines() if "] " in line and ": [" in line]
 
 
-class FixedJitter:
-    """An ``rng`` for ``StationCore`` whose transmit jitter is ``fraction`` of the maximum."""
-
-    def __init__(self, fraction: float):
-        self.fraction = fraction
-
-    def uniform(self, a: float, b: float) -> float:
-        return a + self.fraction * (b - a)
-
-
-__all__ = ["FixedJitter", "USERS", "bridge_topics", "heard_relayed", "tl", "tx_texts", "world_with"]
+__all__ = ["USERS", "bridge_topics", "heard_relayed", "tl", "tx_texts", "world_with"]

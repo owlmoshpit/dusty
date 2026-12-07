@@ -13,10 +13,9 @@ virtual clock. These are the cases that need no relay policy:
     10        offline for ten minutes, no burst
     14        transmit = false
 
-Phase B (in the private dusty-relay repo, against RelayCore): 9 (broker restart),
-11 (forged origin rejected by the relay), 12 and 13 (ACL against the relay stack),
-and the relay-side halves of 6 (overlap notices) and 7 (the relay's uplink cap).
-Cases 15 and 16 are single-station cases in tests/station/test_cases.py.
+The cases that need the relay's policy (9, 11, 12, 13, and the relay halves of 6
+and 7) run in the private relay repository, with its relay core in the forwarder
+seam. Cases 15 and 16 are single-station cases in tests/station/test_cases.py.
 """
 
 from __future__ import annotations
@@ -26,7 +25,8 @@ import time
 
 import pytest
 from dusty import airtime, topics, wire
-from sim.kit import FixedJitter, bridge_topics, heard_relayed, tl, tx_texts, world_with
+from dusty.station import transmit_slot
+from sim.kit import bridge_topics, heard_relayed, tl, tx_texts, world_with
 
 TEXT = "at the trailhead"
 
@@ -123,14 +123,14 @@ def test_case05_hand_typed_marker_is_not_sent_up():
 
 # --- 6: two stations on one mesh (station-side half) -------------------------------------------
 
-def overlap_world(seed=1, alpha_rngs=(None, None)):
+def overlap_world(seed=1, alpha_limits=(None, None)):
     """Mesh alpha with two stations (alpha, alpha2), mesh bravo with one."""
     from dusty.sim import SimWorld
 
     world = SimWorld(seed=seed)
     a, b = world.add_mesh("alpha"), world.add_mesh("bravo")
-    world.add_station(a, "alpha", radio_name="BaseStation1", rng=alpha_rngs[0])
-    world.add_station(a, "alpha2", radio_name="BaseStation2", rng=alpha_rngs[1])
+    world.add_station(a, "alpha", radio_name="BaseStation1", limits=alpha_limits[0])
+    world.add_station(a, "alpha2", radio_name="BaseStation2", limits=alpha_limits[1])
     world.add_station(b, "bravo")
     world.add_user(a, "Ann")
     world.add_user(b, "Bob")
@@ -153,11 +153,11 @@ def test_case06_uplink_both_stations_hear_it_bravo_transmits_once_nothing_comes_
 
 
 @pytest.mark.parametrize("early", ["alpha", "alpha2"])
-def test_case06_downlink_echo_rule_when_the_jitter_gap_exceeds_airtime(early):
-    """T2's echo rule: whoever's jitter ends first transmits; the other station hears
+def test_case06_downlink_echo_rule_when_the_stations_wait_different_times(early):
+    """T2's echo rule: whoever's wait ends first transmits; the other station hears
     that line on its own air before its wait is over and drops its copy."""
-    rngs = (FixedJitter(0.0), FixedJitter(0.9)) if early == "alpha" else (FixedJitter(0.9), FixedJitter(0.0))
-    world = overlap_world(alpha_rngs=rngs)
+    fast, slow = {"tx_delay_s": 2.0, "tx_jitter_s": 0.0}, {"tx_delay_s": 2.9, "tx_jitter_s": 0.0}
+    world = overlap_world(alpha_limits=(fast, slow) if early == "alpha" else (slow, fast))
     say_at(world, 0, "Bob", TEXT)
     world.run_for(900)
 
@@ -169,39 +169,48 @@ def test_case06_downlink_echo_rule_when_the_jitter_gap_exceeds_airtime(early):
     assert heard_relayed(world.user("Ann")) == [f"BaseStation{1 if early == 'alpha' else 2}: [bravo] Bob: {TEXT}"]
 
 
-def test_case06_every_duplicate_is_a_race_the_stations_cannot_see():
-    """With the default 2 s + up to 1 s jitter, both alpha stations sometimes transmit.
-    Each time, the second one started before the first one's line had even finished on
-    the air (airtime + delay): the guard catches every duplicate it physically can."""
+def seeded_text(seed: int, size: int) -> str:
+    """A different text of exactly ``size`` bytes per seed, so every run has its own
+    message id (and so its own pair of transmit slots)."""
+    return (f"m{seed:03d} " + "x" * size)[:size]
+
+
+def first_uplink(world) -> wire.Envelope:
+    r = next(r for r in world.broker.log if r.allowed and "/up/" in r.topic and "/bridge/" in r.topic)
+    return wire.from_json(r.payload)
+
+
+# Before the deterministic transmit slots, with the random 0-1 s jitter, the same runs
+# transmitted twice in 193 of 400 (16 bytes) and 310 of 400 (100 bytes).
+RANDOM_JITTER_DUPLICATES = {16: 193, 100: 310}
+
+
+@pytest.mark.parametrize("size", [16, 100])
+def test_case06_before_the_relay_knows_the_overlap_duplicates_happen_only_on_a_shared_slot(size):
+    """Station-side half of case 6, before the relay has seen the two networks overlap
+    (the demo forwarder never learns it): both alpha stations get Bob's line. Each waits
+    tx_delay_s plus its slot (a hash of its network and the id), and slots are more than
+    a line's airtime apart. So a duplicate happens exactly when both hash to the same
+    slot, about 1 in 3 (16 bytes) or 1 in 2 (100 bytes) at SF7/BW62.5. The relay's
+    overlap memory removes the rest (tested with the relay core, privately)."""
     dupes = 0
-    for seed in range(100):
+    for seed in range(400):
         world = overlap_world(seed)
-        say_at(world, 0, "Bob", TEXT)
+        say_at(world, 0, "Bob", seeded_text(seed, size))
         world.run_for(300)
+        env = first_uplink(world)
         txs = world.transmissions()
         assert 1 <= len(txs) <= 2
+        same_slot = (transmit_slot("alpha", env.id, txs[0].airtime, 1.0)
+                     == transmit_slot("alpha2", env.id, txs[0].airtime, 1.0))
+        assert (len(txs) == 2) == same_slot, seed
         if len(txs) == 2:
             dupes += 1
-            first, second = txs
-            assert second.t - first.t < first.airtime + world.mesh("alpha").air.delay_s
-    assert dupes > 0          # the race is real; see the xfail below and docs/design/sim.md
-
-
-@pytest.mark.xfail(strict=True, reason=(
-    "station-core gap (T2): with tx_delay_s=2 and tx_jitter_s=1, two stations on one mesh both "
-    "transmit the same relayed line in about half of all runs (measured 193/400 seeds for a "
-    "16-byte text, 310/400 for 100 bytes at SF7/BW62.5), because the later station's wait ends "
-    "before the earlier one's line has finished on the air. Needs a station-side fix "
-    "(e.g. deterministic per-station transmit slots) or the relay sending a downlink to only "
-    "one network of an overlapping pair (phase B)."))
-def test_case06_two_stations_one_mesh_zero_duplicate_transmissions_with_default_jitter():
-    dupes = 0
-    for seed in range(200):
-        world = overlap_world(seed)
-        say_at(world, 0, "Bob", TEXT)
-        world.run_for(300)
-        dupes += len(world.transmissions()) - 1
-    assert dupes == 0, f"{dupes}/200 runs transmitted twice"
+            assert txs[1].t == txs[0].t          # same slot, same moment: neither can hear the other
+        else:
+            late = "alpha2" if txs[0].network == "alpha" else "alpha"
+            assert world.station(late).core.drops_down["overlap"] == 1
+    assert 0 < dupes < RANDOM_JITTER_DUPLICATES[size] * 0.8, f"{dupes}/400"
 
 
 # --- 7: rate limit at each receiving station (station-side half) ----------------------------
@@ -224,7 +233,7 @@ def test_case07_100_uplinks_in_a_minute_burst_4_then_12_per_hour_at_each_receive
     world.run_for(3 * 3600 + 300)
     assert time.perf_counter() - started < 10               # three hours of limiting, quickly
 
-    assert len(bridge_topics(world, "up_bridge")) == 280    # the demo forwarder has no cap (phase B)
+    assert len(bridge_topics(world, "up_bridge")) == 280    # the demo forwarder has no cap
     for net in ("alpha", "charlie"):
         ts = [e.t - world.clock.start for e in world.transmissions(net)]
         assert sum(1 for x in ts if x < 60) == 4                                   # burst 4

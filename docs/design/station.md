@@ -34,8 +34,9 @@ core = StationCore(cfg, radio_info, now_fn, store=MemoryStore(), rng=random.Rand
 | `radio_info` | the radio's `RadioInfo`, or `None` until the radio is up (then call `on_radio(True, info)`) |
 | `now_fn` | `() -> float`, unix seconds. The core never reads the wall clock. |
 | `store` | a `TxStore` (default `MemoryStore()`); the core restores its limits from it at start |
-| `rng` | `random.Random` for the transmit jitter (default: unseeded) |
+| `rng` | kept for callers; the transmit wait no longer uses it (it is a hash, §3) |
 | `camera_patterns` | compiled regexes; default the contract's `lines.toml` `uplink.*.pattern` |
+| `on_drop` | `(Drop) -> None`, called for every dropped message (also a settable attribute, for a core a runner built) |
 
 The core does no I/O, starts no tasks and does not sleep. The one exception is logging
 to the `dusty.station` logger (INFO for transmissions and radio changes, DEBUG for
@@ -55,7 +56,7 @@ order.
 | `on_sent(tx, SendResult)` | the radio's answer to a `Transmit`; failures are counted as `send_<reason>` and not retried | `[]` |
 | `on_connected()` | the bus (re)connected | `Publish` of the retained online status |
 | `on_radio(up, info=None)` | the radio came up or went down; going down drops the queue (`radio_down`) | a status `Publish` if the state changed |
-| `on_publish_failed(publish)` | the bus refused a publish | `[]` (counts `not_connected`) |
+| `on_publish_failed(publish)` | the bus refused a publish | `[]` (counts `not_connected`; reports a `Drop`) |
 | `shutdown()` | before a clean close | `Publish` of the retained offline status |
 | `tick()` | at or after `next_wakeup()` | due `Transmit`s and `RequestReadings` |
 
@@ -63,8 +64,19 @@ Wiring helpers: `subscriptions()` returns `topics.station_subscriptions(net)`, a
 `will()` returns `(topic, payload)` for `bus.set_will(..., retain=True, qos=1)`.
 
 Read-only state: `counters`, `drops_up`, `drops_down` and `notices` (all `Counter`),
-`last_notices`, `queue_length`, `radio_state` (`unknown`, `up` or `down`), and
-`snapshot()` (JSON-able; this is the body of the state file).
+`last_notices`, `queue_length`, `queued()`, `radio_state` (`unknown`, `up` or
+`down`), and `snapshot()` (JSON-able; this is the body of the state file).
+
+`queued()` returns the transmit queue, oldest first, as frozen views:
+`QueuedDownlink(envelope, bridge, channel, line, airtime_s, received_at, not_before,
+expires_at, blocked_by)`, with `id` and `ckey` properties.
+
+**Drops.** Every drop is counted in `drops_up` or `drops_down` and, if `on_drop` is
+set, reported as `Drop(direction, reason, id, ckey, origin, bridge, channel, sender,
+text, detail)`. `direction` is `up` (heard, not sent up) or `down` (from the relay,
+not transmitted); fields the core does not know are `""` (an uplink drop has no id
+unless an envelope was built). A callback that raises is logged and ignored. The
+simulator builds its timeline from this hook.
 
 ### Actions
 
@@ -142,7 +154,30 @@ published and never relayed (see §9, deviation 1).
 | 10 | it can go out before it expires (limits below) | `rate_limited`, `airtime` or `stale` |
 | 11 | the queue has room (`queue_max` 10); otherwise the **oldest** is dropped | `queue_full` (the oldest) |
 
-A queued item gets `not_before = now + tx_delay_s + uniform(0, tx_jitter_s)` (2–3 s).
+A queued item gets `not_before = now + tx_delay_s + transmit_slot(network, id,
+airtime_s, tx_jitter_s)` (2–3 s with the defaults).
+
+**Transmit slots.** Two base stations on one mesh get the same downlink at about the
+same moment. The overlap rule below lets the later one drop its copy, but only if it
+has heard the earlier one's line before its own wait ends, so their transmit times
+must differ by more than one line's airtime. `transmit_slot` (`dusty.station`)
+therefore cuts the `tx_jitter_s` window into slots:
+
+* the spacing is at least `airtime_s + SLOT_MARGIN_S` (0.25 s, for the air delay, the
+  companion reporting what it heard, and estimate error), rounded up to 0.05 s so
+  stations with slightly different radio names agree on it;
+* the `K = floor(tx_jitter_s / spacing) + 1` slots are spread evenly over
+  `[0, tx_jitter_s]`;
+* the station picks slot `sha256(f"{network}|{id}") mod K`.
+
+The slot is deterministic: a redelivery, a restart or another process gets the same
+one, and no random draw is involved. Two stations collide only when they pick the
+same slot: about 1 in 3 for a short line and 1 in 2 for a 100-byte one at
+SF7/BW62.5, against about 1 in 2 and 3 in 4 with the old random jitter (measured in
+the simulator, docs/design/sim.md §5). A line longer than the window (SF9 and slower
+at BW62.5) leaves one slot; there the relay's overlap memory (it sends a downlink to
+only one network of a group it has seen overlap) is what prevents the duplicate.
+The defaults and limits of PLAN §3.7 are unchanged.
 It expires at `min(heard_at, now) + max_age_s`, so an origin clock that runs ahead
 cannot keep an item alive. At each `tick()`:
 

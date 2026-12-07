@@ -11,14 +11,14 @@ Design and API: docs/design/station.md. Importing this package never imports
 """
 
 from .actions import Action, Publish, RequestReadings, Transmit
-from .core import StationCore, same_on_air
+from .core import Drop, QueuedDownlink, StationCore, same_on_air, transmit_slot
 from .limits import AirtimeWindow, TokenBucket
 from .runner import LocalBus, Station
 from .state import read_state, state_path, write_state
 from .store import MemoryStore, SqliteStore, TxRecord, TxStore
 
 __all__ = [
-    "Action", "AirtimeWindow", "LocalBus", "MemoryStore", "Publish", "RequestReadings",
-    "SqliteStore", "Station", "StationCore", "TokenBucket", "Transmit", "TxRecord", "TxStore",
-    "read_state", "same_on_air", "state_path", "write_state",
+    "Action", "AirtimeWindow", "Drop", "LocalBus", "MemoryStore", "Publish", "QueuedDownlink",
+    "RequestReadings", "SqliteStore", "Station", "StationCore", "TokenBucket", "Transmit", "TxRecord",
+    "TxStore", "read_state", "same_on_air", "state_path", "transmit_slot", "write_state",
 ]
