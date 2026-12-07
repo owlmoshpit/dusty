@@ -4,7 +4,7 @@ Formats that cross a boundary between programs, kept in one place so station, re
 simulator and camera code cannot drift.
 
 ```
-VERSION                   one integer, bumped on any change here
+VERSION                   one integer, bumped on any change here (examples excepted)
 relay/topics.md           topic layout, payloads, ids, on-air format, what a relay must do
 relay/*.schema.json       JSON Schema for each payload (envelope, status, notice, view, sensor)
 relay/acl                 reference mosquitto ACL for a relay broker

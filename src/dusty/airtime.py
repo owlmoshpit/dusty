@@ -26,9 +26,8 @@ LDRO_SYMBOL_TIME_S = 0.016   # low-data-rate optimisation is on above this symbo
 def meshcore_preamble(sf: int) -> int:
     """Preamble symbols MeshCore transmits: 32 at SF5-8, 16 at SF9-12.
 
-    ``preambleLengthForSF`` in MeshCore's RadioLibWrappers.h (companion-v1.19.0,
-    interfaces.md §16). Older firmware used 16 everywhere; counting 32 at low SF
-    only over-counts for it, which is the safe side of an airtime cap."""
+    ``preambleLengthForSF`` in MeshCore's RadioLibWrappers.h, the same in
+    companion-v1.17.0 and v1.19.0 (interfaces.md §16)."""
     return 32 if sf <= 8 else 16
 
 
