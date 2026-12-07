@@ -39,6 +39,7 @@ packages = ["src/dusty"]
 "contracts" = "dusty/_contracts"
 "catalog" = "dusty/_catalog"
 "docs/guide" = "dusty/_guide"
+"examples" = "dusty/_examples"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
