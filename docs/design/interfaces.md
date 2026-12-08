@@ -357,7 +357,7 @@ MARKER_RE = re.compile(r"^\[[a-z0-9_-]{1,32}\] ")
 has_marker(text) -> bool
 format_on_air(env, max_bytes=130) -> str   # "[origin] sender: text" or "[origin] text"; truncated
 truncate_utf8(s, max_bytes=130) -> str     # unchanged if it fits; else cut at a code point + ".."
-on_air_budget(radio_name) -> int           # min(130, 166 - 5 - len(f"{radio_name}: ".encode()))
+on_air_budget(radio_name) -> int           # min(130, 160 - len(f"{radio_name}: ".encode()))
 parse_channel_text("Name: msg") -> (sender, text)   # ("", raw) when there is no valid prefix
 MAX_ON_AIR_BYTES = 130
 ```
@@ -723,7 +723,7 @@ use a demo forwarder that does steps 3-6 as an `InMemoryBroker` client with the
 | mosquitto 2.1 opens an extra implicit 1883 listener if `max_connections` comes before the first `listener`, and fails with "Address in use". It also warns that `message_size_limit` should become `max_packet_size`, and it only warns about world-readable passwd/acl files. | broker logs while building the fixture |
 | A payload over `message_size_limit 1024` is dropped by the broker. | `test_payload_size_limit` |
 | meshcore 2.3.8: `CHANNEL_MSG_RECV` payload has `channel_idx`, `path_len` (255 = direct), `txt_type`, `sender_timestamp`, `text`, and `SNR` on v3 frames; `SELF_INFO` has `name`, `tx_power`, `radio_freq` (MHz), `radio_bw` (kHz), `radio_sf`, `radio_cr`; `DEVICE_INFO` (fw protocol >= 3) has `max_channels`, `ver`, `fw_build`, `model`, which answers PLAN §3.9's slot-count [U] at library level; `STATS_PACKETS` has `sent`, `flood_tx`, `direct_tx`; `send_chan_msg(chan, msg, timestamp=None)` answers OK/ERROR. | read from the library's `reader.py` and `commands/` |
-| MeshCore group-text plaintext budget: 166 bytes = 184 payload - 3 (channel hash, MAC) - 15 (worst-case AES padding), including the 5-byte timestamp/flags header and `Name: `. | the camera firmware's MeshCore reimplementation (dusty-cam) |
+| MeshCore group text: the firmware keeps `"Name: " + text` to `MAX_TEXT_LEN` = 160 bytes and cuts silently (§16); the 184-byte payload has room for more, so 160 is the limit that binds. | MeshCore source at `companion-v1.19.0`; dusty-cam's `meshcore.py` checked against it 2026-12-08 |
 | Airtime formula and published values. | `tests/unit/test_airtime.py` |
 
 ## 15. Privacy tooling
