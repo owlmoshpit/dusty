@@ -95,11 +95,27 @@ def share_url(channel: str, secret: bytes) -> str:
             f"&secret={secret.hex()}")
 
 
-async def connect(port: str, baudrate: int = 115200, timeout: float = 10.0):
-    """Open the companion. The caller must have run ``ports.check_port`` first."""
+async def connect(port: str, baudrate: int = 115200, timeout: float = 10.0, wait: float = 0.0):
+    """Open the companion. The caller must have run ``ports.check_port`` first.
+    ``wait``: keep trying for this many seconds; the first start after an erase takes
+    about 25 s on a Heltec V3."""
+    import asyncio
+    import logging
+
     import meshcore
-    mc = await meshcore.MeshCore.create_serial(port, baudrate, only_error=True,
-                                               default_timeout=timeout)
+    deadline = time.monotonic() + wait
+    while True:
+        if wait:
+            logging.disable(logging.ERROR)   # the library logs an ERROR per unanswered try
+        try:
+            mc = await meshcore.MeshCore.create_serial(port, baudrate, only_error=True,
+                                                       default_timeout=timeout)
+        finally:
+            if wait:
+                logging.disable(logging.NOTSET)
+        if mc is not None or time.monotonic() >= deadline:
+            break
+        await asyncio.sleep(2)
     if mc is None:
         raise RadioError(f"no answer from a MeshCore companion on {port}. Is it a companion "
                          "(not a repeater), and is the firmware running?")

@@ -65,6 +65,11 @@ def run(args: argparse.Namespace) -> int:
     if ask_mode:
         from .radio import choose_port
         print("dusty setup. Each step shows its command; you can stop at any time with q.\n")
+        print("Checking this machine first (dusty doctor):")
+        if W.run_inprocess(["doctor"]) != 0:
+            print("\nFix the FAIL lines above, then run `dusty setup` again.")
+            return 1
+        print()
         radios = W.ask_radios(cat, input, print, choose_port=choose_port)
         if not radios:
             print("No boards picked. `dusty boards` lists them.")
@@ -90,6 +95,8 @@ def run(args: argparse.Namespace) -> int:
         print(f"dusty setup: {e}", file=sys.stderr)
         return 2
 
+    if ask_mode:
+        steps = [s for s in steps if s.key != "doctor"]     # it already ran
     if args.plan or not (ask_mode or args.yes):
         W.print_plan(steps)
         if not args.plan:

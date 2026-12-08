@@ -89,4 +89,5 @@ def ensure(f: FirmwareFile, fetch: Fetch | None = None, log: Callable[[str], Non
         raise FirmwareError(f"{f.asset}: downloaded file does not match the lock ({why}). "
                             "Refusing to flash it.")
     os.replace(part, dest)
+    log(f"verified {f.asset}: size and sha256 match the lock")
     return dest

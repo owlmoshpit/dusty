@@ -334,3 +334,27 @@ def test_cli_info_companion_json(world, fake_mc, monkeypatch, capsys):
     assert cli.main(["radio", "info", "--port", link, "--json"]) == 0
     info = json.loads(capsys.readouterr().out)
     assert info["kind"] == "companion" and info["radio"]["freq"] == 869.618
+
+
+def test_connect_wait_retries_until_the_radio_answers(fake_mc, monkeypatch):
+    import asyncio
+    tries = []
+    real = FakeMeshCore.create_serial.__func__
+
+    async def slow_boot(cls, port, baudrate=115200, **kw):
+        tries.append(port)
+        return None if len(tries) < 3 else await real(cls, port, baudrate, **kw)
+    monkeypatch.setattr(FakeMeshCore, "create_serial", classmethod(slow_boot))
+    slept = []
+
+    async def no_sleep(s):
+        slept.append(s)
+    monkeypatch.setattr(asyncio, "sleep", no_sleep)
+    mc = run(C.connect("/dev/ttyUSB9", wait=60))
+    assert mc is FakeMeshCore.instances[0] and len(tries) == 3 and len(slept) == 2
+
+
+def test_connect_without_wait_tries_once(fake_mc):
+    FakeMeshCore.answer = False
+    with pytest.raises(C.RadioError, match="no answer"):
+        run(C.connect("/dev/ttyUSB9"))

@@ -253,3 +253,33 @@ def test_wait_for_port_bridge_board_keeps_its_link():
 
 def test_wait_for_port_gives_up():
     assert not W.wait_for_port("p", timeout=1, exists=lambda p: False, sleep=lambda s: None)
+
+
+def test_runner_flash_needs_an_explicit_yes():
+    """Enter at the flash prompt skips it (a rerun must not erase the radio again)."""
+    r = Recorder(answers=["y", "n", ""])          # doctor, guide, flash: Enter
+    prompts = []
+    run = r.runner(yes=False)
+    ask = run.ask
+    run.ask = lambda q: prompts.append(q) or ask(q)
+    assert W.run_steps(_full_steps(), run) == 0
+    assert not any(a[0:2] == ["radio", "flash"] for a in r.inproc)
+    assert any("erases the radio" in q and "[y/N/q]" in q for q in prompts)
+    text = "\n".join(r.lines)
+    assert "Still to do:" in text and "dusty radio flash" in text
+    assert "Skip it if the radio already runs MeshCore" in text
+
+
+def test_companion_config_waits_for_the_first_start():
+    steps = _full_steps()
+    cfg = next(s for s in steps if s.key == "config")
+    assert cfg.argv[cfg.argv.index("--wait") + 1] == "60"
+
+
+def test_cli_ask_mode_runs_doctor_first_and_stops_on_fail(monkeypatch, capsys):
+    from dusty.commands import setup
+    monkeypatch.setattr(setup, "_interactive", lambda: True)
+    monkeypatch.setattr(W, "run_inprocess", lambda argv: 1 if argv == ["doctor"] else 0)
+    monkeypatch.setattr("builtins.input", lambda *a: pytest.fail("asked a question"))
+    assert cli.main(["setup"]) == 1
+    assert "Fix the FAIL lines above" in capsys.readouterr().out

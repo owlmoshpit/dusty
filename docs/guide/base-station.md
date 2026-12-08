@@ -50,10 +50,11 @@ the plan without downloading anything.)
 Then give the radio a name, the radio settings and the private channel:
 
 ```sh
-dusty radio config --port /dev/serial/by-id/usb-EXAMPLE-if00 --name BaseStation --preset us
+dusty radio config --port /dev/serial/by-id/usb-EXAMPLE-if00 --name BaseStation --preset us --wait 60
 ```
 
-`--preset us` is MeshCore's recommended setting for the USA and Canada (910.525 MHz,
+The first start after a flash is slow (about 25 s on a Heltec V3); `--wait 60` keeps
+trying until the radio answers. `--preset us` is MeshCore's recommended setting for the USA and Canada (910.525 MHz,
 bandwidth 62.5 kHz, SF7, CR5). Every radio in your mesh needs the same setting.
 
 ## 3. Put the dusty channel on your handhelds

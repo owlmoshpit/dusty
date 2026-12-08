@@ -62,6 +62,9 @@ def register(subparsers) -> None:
                    help="repeater: prompt for a new admin password")
     p.add_argument("--no-reboot", action="store_true",
                    help="repeater: do not reboot (radio settings apply at the next reboot)")
+    p.add_argument("--wait", type=float, default=0.0, metavar="S",
+                   help="keep trying S seconds for the radio to answer (right after a flash "
+                        "the first start takes about 30 s)")
     p.set_defaults(func=run_config)
 
     p = sub.add_parser("info", help="read name, firmware and radio settings",
@@ -201,7 +204,8 @@ def run_flash(args: argparse.Namespace) -> int:
         return 1
     rc = flash.run_plan(plan)
     if rc == 0:
-        print("Flashed. Next: dusty radio config --port <port> --name <name> --preset us")
+        print("Flashed. The first start takes up to 30 s. Next: dusty radio config --port <port> "
+              "--name <name> --preset us --wait 60")
     return rc
 
 
@@ -246,10 +250,12 @@ def config_result(args: argparse.Namespace) -> tuple[int, dict | None]:
         if password != getpass.getpass("Again: "):
             _err("the passwords differ")
             return 2, None
+    wait = getattr(args, "wait", 0.0)
     try:
         res = CFG.configure_radio(args.port, name=args.name, preset=preset, kind=args.role,
                                   channel=channel, channel_secret=secret, tx_power=args.tx_power,
-                                  admin_password=password, reboot=not args.no_reboot)
+                                  admin_password=password, reboot=not args.no_reboot,
+                                  connect=(lambda p: C.connect(p, wait=wait)) if wait else None)
     except Exception as e:  # noqa: BLE001 - radio, console and serial errors alike
         _err(f"{type(e).__name__}: {e}")
         return 1, None

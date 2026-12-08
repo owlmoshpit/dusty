@@ -38,6 +38,10 @@ class FakeCommands:
             return Event(EventType.CHANNEL_INFO, {"channel_idx": idx, "channel_name": self.mc.slots[idx]})
         return Event(EventType.ERROR, {"reason": "ERR_CODE_NOT_FOUND"})
 
+    async def set_time(self, val):
+        self.mc.calls.append(("set_time", val))
+        return Event(EventType.OK, {})
+
     async def get_stats_packets(self):
         self.mc.calls.append(("stats",))
         return Event(EventType.STATS_PACKETS, {"recv": 5, "sent": self.mc.sent, "flood_tx": 0,
@@ -314,3 +318,14 @@ def test_default_factory_is_meshcore_create_serial_which_tests_refuse():
     so this proves no test can open a port by accident."""
     with pytest.raises(RadioUnavailable, match="cannot open"):
         run(MeshcoreRadio(PORT).start(lambda ev: asyncio.sleep(0)))
+
+
+def test_start_and_reconnect_set_the_radio_clock():
+    """An ESP32 companion loses its clock when it restarts (seen on a Heltec V3)."""
+    async def go():
+        radio, mc, _ = await started(FakeMC(slots={0: "Public"}, device_info={"max_channels": 2}))
+        await mc.emit(EventType.CONNECTED, {"connection_info": PORT, "reconnected": True})
+        await asyncio.sleep(0.01)
+        return mc
+
+    assert [c for c in run(go()).calls if c[0] == "set_time"] == [("set_time", 1765100000)] * 2

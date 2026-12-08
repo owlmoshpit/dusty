@@ -232,6 +232,12 @@ class MeshcoreRadio:
                 self.max_channels = int(p["max_channels"])
                 self.max_channels_known = True
             self.firmware = str(p.get("ver") or p.get("fw_build") or "")
+        # An ESP32 companion forgets the time when it restarts (seen after a `dusty radio
+        # info` probe: ~282 days behind). Set it at start and on every reconnect.
+        try:
+            await self.mc.commands.set_time(int(self.clock()))
+        except Exception:  # noqa: BLE001 - refused when the radio is ahead: fine
+            pass
 
     async def _load_channels(self) -> None:
         """Probe channel slots 0..max_channels-1; keep the named ones, in slot order."""

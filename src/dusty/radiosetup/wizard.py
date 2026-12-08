@@ -138,7 +138,7 @@ def build_steps(radios: list[RadioSpec], *, cat: Catalog | None, network: str = 
                     "--preset", preset]
         else:
             argv = ["radio", "config", "--port", port, "--name", r.name, "--role", "companion",
-                    "--preset", preset, "--channel", channel]
+                    "--preset", preset, "--channel", channel, "--wait", "60"]
             if channel_secret:
                 argv += ["--channel-secret", channel_secret]
             elif len(companions) > 1 and r is not companions[0]:
@@ -271,12 +271,14 @@ def run_steps(steps: list[Step], r: Runner) -> int:
         if s.key == "guide" and r.yes:
             r.out("  (read it with the command above)")
             continue
+        erases = s.key == "flash" and "--no-erase" not in argv
         if not r.yes:
-            a = r.ask("  Run it? [Y/n/q] ").strip().lower()
+            a = r.ask("  This erases the radio: new identity, and its channels and channel key are "
+                      "gone. Flash it? [y/N/q] " if erases else "  Run it? [Y/n/q] ").strip().lower()
             if a.startswith("q"):
                 r.out("Stopped. Run `dusty setup` again to continue.")
                 return 0
-            if a.startswith("n"):
+            if a.startswith("n") or (erases and not a.startswith("y")):
                 later.append(s)
                 continue
         if s.key == "flash":
@@ -295,7 +297,7 @@ def run_steps(steps: list[Step], r: Runner) -> int:
             return rc
         if s.key == "flash":
             port = s.argv[s.argv.index("--port") + 1]
-            r.out("  Waiting for the board to restart ...")
+            r.out("  Waiting for the board to restart (the first start takes up to 30 s) ...")
             if not r.wait_port(port):
                 r.out(f"  {port} did not come back. Unplug and replug the board, then continue.")
     if later:
@@ -304,6 +306,9 @@ def run_steps(steps: list[Step], r: Runner) -> int:
             r.out(f"  {s.display}")
         if any(SECRET_FROM_FIRST in s.argv for s in later):
             r.out(SECRET_NOTE)
+        if any(s.key == "flash" for s in later):
+            r.out("  (Flashing erases the radio. Skip it if the radio already runs MeshCore "
+                  "companion firmware.)")
     return 0
 
 
