@@ -48,9 +48,9 @@ for:
 - The reply comes back to `alpha` once, and nothing echoes back and forth.
 - Messages on other channels, and direct messages, stay in their own mesh.
 
-Nothing is sent over the Internet and no radio is used. To see lost packets and
-repeaters, try `dusty sim demo --loss 0.2 --repeaters 1`; `--seed` picks another
-run.
+Nothing is sent over the Internet and no radio is used. To see repeaters, try
+`dusty sim demo --loss 0.2 --repeaters 1`: a radio that missed a packet may get it
+`via Repeater1`. `--seed` picks another run; `--seed 4` also loses some for good.
 
 ## 3. Check your computer
 

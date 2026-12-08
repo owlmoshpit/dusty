@@ -57,8 +57,7 @@ def _detail(cat, lock, b) -> None:
         print(f"    - {g}")
     print()
     first = next(iter(b.roles))
-    print(f"  Flash:  dusty radio flash --board {b.id} --role {first} "
-          "--port /dev/serial/by-id/... --dry-run")
+    print(f"  Flash:  dusty radio flash --board {b.id} --role {first} --dry-run")
     print(f"  Guide:  dusty guide {b.id}")
 
 

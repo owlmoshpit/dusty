@@ -174,10 +174,15 @@ def run_plan(plan: FlashPlan, runner: Runner | None = None,
         out(f"==> {s.title}")
         out(f"    {s.shell()}")
         env = dict(os.environ, **dict(s.env))
+        argv = list(s.argv)
+        if not shutil.which(argv[0]):
+            from .doctor import find_uv_tool
+            argv[0] = find_uv_tool(argv[0]) or argv[0]
         try:
-            r = runner(list(s.argv), env=env)
+            r = runner(argv, env=env)
         except FileNotFoundError:
-            out(f"dusty: {s.argv[0]} not found. Install uv: https://docs.astral.sh/uv/")
+            out(f"dusty: {s.argv[0]} not found on PATH or in ~/.local/bin. "
+                "Install uv: https://docs.astral.sh/uv/")
             return 127
         if r.returncode != 0:
             out(f"dusty: step failed with exit code {r.returncode}: {s.title}")

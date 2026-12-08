@@ -89,8 +89,9 @@ def summary(world: SimWorld) -> tuple[list[str], list[str]]:
     seen: dict[tuple[str, str], int] = {}
     for e in txs:
         seen[(e.where, e.text)] = seen.get((e.where, e.text), 0) + 1
-        heard = next((h for h in world.timeline.of(tl.HEARD, where=e.where, who=e.who, text=e.text)), None)
-        who = f"heard by {tl.join_names(heard.to)}" if heard else "heard by nobody"
+        names = [n for h in world.timeline.of(tl.HEARD, where=e.where, who=e.who, text=e.text)
+                 for n in h.to]                    # every wave, direct and via repeaters
+        who = f"heard by {tl.join_names(dict.fromkeys(names))}" if names else "heard by nobody"
         crossed.append(f"    on {e.where}: {e.text}  ({who})")
     for (mesh, text), n in seen.items():
         if n > 1:

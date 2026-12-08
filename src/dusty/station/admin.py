@@ -184,7 +184,7 @@ def install_instructions(unit_file: str | None) -> list[str]:
         f"  cp {src} ~/.config/systemd/user/{SERVICE_NAME}",
         "  systemctl --user daemon-reload",
         f"  systemctl --user enable --now {SERVICE_NAME}",
-        "  loginctl enable-linger \"$USER\"     # keep it running after you log out",
+        "  sudo loginctl enable-linger \"$USER\"     # keep it running after you log out",
         f"Logs: journalctl --user -u {SERVICE_NAME} -f",
     ]
 

@@ -107,7 +107,7 @@ class Step:
         for a in self.argv:
             shown.append("****" if hide and not a.startswith("<") else a)
             hide = a in REDACT
-        if self.key == "relay-join" and len(shown) > 2 and not shown[2].startswith("<"):
+        if self.key == "relay-join" and len(shown) > 2 and shown[2] != "-":
             shown[2] = _redact_token(shown[2])
         return "dusty " + shlex.join(shown)
 
@@ -152,7 +152,7 @@ def build_steps(radios: list[RadioSpec], *, cat: Catalog | None, network: str = 
                            "--port", base.port or PLACEHOLDER_PORT],
                           net_missing + ([] if base.port else ["port"])))
         steps.append(Step("relay-join", "join the relay (needs a token from the relay operator)",
-                          ["relay", "join", token or "<token>", "--channel", channel],
+                          ["relay", "join", token or "-", "--channel", channel],
                           [] if token else ["token"]))
         steps.append(Step("station-run", "start the station (keeps running; or install-service)",
                           ["station", "run"]))
@@ -161,7 +161,8 @@ def build_steps(radios: list[RadioSpec], *, cat: Catalog | None, network: str = 
 
 SECRET_NOTE = (f"{SECRET_FROM_FIRST}: dusty setup fills this in with the channel secret of the "
                "first companion, which creates the channel (and prints the new secret once) or "
-               "keeps the one it already has. By hand, use that printed secret, or share the "
+               "keeps the one it already has. By hand, give `--channel-secret -` and paste that "
+               "printed secret when asked (it stays out of your shell history), or share the "
                "channel from the MeshCore app.")
 
 

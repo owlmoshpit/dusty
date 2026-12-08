@@ -87,13 +87,15 @@ your hardware. Before you paste anything into a message or an issue, remove:
 - **Internet addresses**, if any appear.
 
 A quick way to do most of it on Linux or macOS. It replaces your home path, by-id
-names and MAC addresses; read the result before you send it anyway:
+names, MAC addresses and USB serial numbers (in `dmesg` output); read the result
+before you send it anyway:
 
 ```sh
 dusty doctor 2>&1 | sed -E \
     -e "s#$HOME#~#g" \
     -e 's#/dev/serial/by-id/[^ ]*#/dev/serial/by-id/usb-EXAMPLE-if00#g' \
     -e 's#([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}#xx:xx:xx:xx:xx:xx#g' \
+    -e 's#(SerialNumber: ).*#\1EXAMPLE#' \
     > dusty-report.txt
 ```
 

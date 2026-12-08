@@ -91,7 +91,22 @@ def check_service(name: str, why: str, fix: str, active: bool | None) -> Check:
     return Check(OK, name, "not running")
 
 
-def check_tools(which: Callable[[str], str | None] = shutil.which) -> list[Check]:
+def find_uv_tool(name: str) -> str | None:
+    """``uv``/``uvx`` on PATH, else where uv's installer puts them (as install.sh does):
+    right after the install, ~/.local/bin is often not on PATH until a new terminal."""
+    found = shutil.which(name)
+    if found:
+        return found
+    home = os.path.expanduser("~")
+    for d in (os.environ.get("XDG_BIN_HOME"), os.path.join(home, ".local", "bin"),
+              os.path.join(home, ".cargo", "bin")):
+        p = os.path.join(d, name) if d else ""
+        if p and os.path.isfile(p) and os.access(p, os.X_OK):
+            return p
+    return None
+
+
+def check_tools(which: Callable[[str], str | None] = find_uv_tool) -> list[Check]:
     out = []
     for tool in ("uv", "uvx"):
         p = which(tool)
@@ -178,7 +193,7 @@ def check_ports(env: P.PortEnv | None = None, catalog=None) -> list[Check]:
 def run_checks(env: P.PortEnv | None = None, active: Callable[[str], bool | None] | None = None,
                which: Callable[[str], str | None] | None = None) -> list[Check]:
     active = active or service_active
-    which = which or shutil.which
+    which = which or find_uv_tool
     checks = [check_python(), check_serial_group()]
     checks.append(check_service(
         "ModemManager", "it probes new serial ports and can disturb flashing and the station",

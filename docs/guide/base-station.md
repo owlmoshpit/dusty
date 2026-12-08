@@ -126,8 +126,9 @@ dusty station status
 ```
 
 Right after step 4 there is no bridge yet (`dusty relay join` adds it), so the status
-shows `heard 4 (kept home 4)`: nothing is sent anywhere. To see the filtering, add a
-bridge and a read-only channel to `~/.config/dusty/station.toml` by hand:
+line `heard` ends in `4 (kept home 4, camera lines 0)`: nothing is sent anywhere. To
+see the filtering, add a bridge and a read-only channel to
+`~/.config/dusty/station.toml` by hand:
 
 ```toml
 [[bridge]]
@@ -141,8 +142,15 @@ channel = "Family"
 Run `dusty station run --fake demo` again. Now the message on `dusty` goes
 up the bridge, the one on `Family` is published read-only, the one on `Public` stays
 home, and the one that starts with `[bravo] ` (made to look as if it had come from
-another mesh) is dropped: the status shows `sent up bridge 1, view 1` and
-`dropped up: marker 1`. With no relay configured, "sent up" only means logged: the
+another mesh) is dropped. The status then shows:
+
+```text
+  heard     4 (kept home 1, camera lines 0)
+  sent up   bridge 1, view 1, sensor 0
+  dropped   up: marker 1
+```
+
+With no relay configured, "sent up" only means logged: the
 station prints those lines with `local only (no relay)` in front, and nothing leaves
 your computer. Delete the `[[view]]` lines again if you don't want that channel
 published once you join a relay.
