@@ -26,6 +26,16 @@ main() {
         *) say "warning: $arch is untested; a 64-bit system works best (Raspberry Pi OS 64-bit)" ;;
     esac
 
+    src=${DUSTY_SOURCE:-git+https://github.com/owlmoshpit/dusty@${DUSTY_REF:-main}}
+    if [ -d "$src" ]; then src="file://$(cd "$src" && pwd)"; fi
+    case "$src" in git+*)
+        if [ "$os" = Darwin ]; then
+            xcode-select -p >/dev/null 2>&1 || die "git is needed: run 'xcode-select --install', then run this installer again"
+        elif ! command -v git >/dev/null 2>&1; then
+            die "git is needed: install it (Debian, Ubuntu, Raspberry Pi OS: 'sudo apt install git'), then run this installer again"
+        fi ;;
+    esac
+
     if ! uv=$(find_uv); then
         say "installing uv (astral.sh/uv)"
         if command -v curl >/dev/null 2>&1; then curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -34,10 +44,9 @@ main() {
         uv=$(find_uv) || die "uv was installed but can't be found; open a new terminal and run this again"
     fi
 
-    src=${DUSTY_SOURCE:-git+https://github.com/owlmoshpit/dusty@${DUSTY_REF:-main}}
-    if [ -d "$src" ]; then src="file://$(cd "$src" && pwd)"; fi
     say "installing dusty from $src ($os $arch)"
-    "$uv" tool install --force --reinstall-package dusty "dusty @ $src"
+    "$uv" tool install --force --reinstall-package dusty "dusty @ $src" ||
+        die "could not install dusty from $src (uv's reason is above). If you set DUSTY_REF, pick a tag or branch that exists: https://github.com/owlmoshpit/dusty/tags"
 
     bin=$("$uv" tool dir --bin)
     dusty="dusty"

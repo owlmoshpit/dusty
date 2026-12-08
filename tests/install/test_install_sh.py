@@ -56,6 +56,7 @@ def sandbox(tmp_path):
     log = tmp_path / "uv.log"
     for tool in ("uname", "cat", "chmod", "mkdir", "sh"):
         os.symlink(shutil.which(tool), fakebin / tool)
+    _exe(fakebin / "git", "exit 0\n")
     uv_script = f"""echo "$*" >> {log}
 if [ "$1 $2 $3" = "tool dir --bin" ]; then echo {toolbin}; exit 0; fi
 if [ "$1 $2" = "tool install" ]; then
@@ -124,6 +125,22 @@ def test_needs_curl_or_wget(sandbox):
     r, _ = sandbox["run"](uv_on_path=False)
     assert r.returncode != 0
     assert "curl or wget is needed" in r.stderr
+
+
+def test_needs_git_for_the_github_source(sandbox):
+    (sandbox["fakebin"] / "git").unlink()
+    r, calls = sandbox["run"](uv_on_path=False)
+    assert r.returncode != 0 and "sudo apt install git" in r.stderr
+    assert calls == [] and "installing uv" not in r.stdout
+    r, calls = sandbox["run"]({"DUSTY_SOURCE": "https://example.org/dusty.tar.gz"})
+    assert r.returncode == 0, r.stderr
+
+
+def test_failed_install_says_what_to_do(sandbox):
+    _exe(sandbox["fakebin"] / "uv", 'if [ "$1 $2" = "tool install" ]; then echo "error: no such ref" >&2; exit 2; fi\n')
+    r, _ = sandbox["run"]({"DUSTY_REF": "v9.9.9"}, uv_on_path=False)
+    assert r.returncode == 1
+    assert r.stderr.strip().splitlines()[-1].startswith("dusty: error: could not install dusty")
 
 
 def test_refuses_unsupported_os(sandbox):
