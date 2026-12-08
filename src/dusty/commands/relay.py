@@ -113,6 +113,8 @@ def run_join(args) -> int:
     for line in admin.limits_summary(cfg):
         print(f"  {line}")
     print("Start it with: dusty station run")
+    print("The token is checked when the station connects: its log says \"connected to the relay\", "
+          "or why not (see `dusty guide troubleshooting`).")
     return 0
 
 

@@ -460,7 +460,7 @@ class MqttBus:
     def __init__(self, host: str, port: int, *, client_id: str, username: str | None = None,
                  password: str | None = None, transport: str = "tcp", tls: bool = False,
                  ca_file: str | None = None, ws_path: str = "/mqtt", keepalive: int = 60,
-                 reconnect_min: int = 1, reconnect_max: int = 120):
+                 reconnect_min: int = 1, reconnect_max: int = 30):
         import paho.mqtt.client as mqtt
 
         if transport not in TRANSPORTS:
@@ -468,6 +468,7 @@ class MqttBus:
         self._mqtt = mqtt
         self.host, self.port, self.client_id = host, int(port), client_id
         self.transport, self.tls, self.keepalive = transport, tls, keepalive
+        self.ca_file = ca_file or None
         self.last_error = ""
         self._client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id,
                                    transport=transport, protocol=mqtt.MQTTv311, clean_session=True)
@@ -498,7 +499,34 @@ class MqttBus:
             self._started = True
             self._client.connect_async(self.host, self.port, keepalive=self.keepalive)
             self._client.loop_start()
-        return self._connected.wait(timeout)
+        ok = self._connected.wait(timeout)
+        if not ok and not self.last_error:
+            # paho retries socket and TLS failures silently; say which one it is
+            self.last_error = self.diagnose()
+        return ok
+
+    def diagnose(self, timeout: float = 5.0) -> str:
+        """One plain TCP (+TLS) attempt, to name why the connection fails."""
+        import socket
+
+        try:
+            with socket.create_connection((self.host, self.port), timeout) as s:
+                if self.tls:
+                    ctx = ssl.create_default_context(cafile=self.ca_file)
+                    with ctx.wrap_socket(s, server_hostname=self.host):
+                        pass
+        except ssl.SSLCertVerificationError as e:
+            return (f"the relay's certificate is not trusted ({e.verify_message}); check the "
+                    "computer's clock, or give --ca-file for a self-signed relay")
+        except ssl.SSLError as e:
+            return f"TLS failed ({e.reason or e}); is this the relay's TLS port?"
+        except ConnectionRefusedError:
+            return f"connection refused: nothing listens on {self.host}:{self.port}"
+        except TimeoutError:
+            return f"no answer from {self.host}:{self.port} within {timeout:.0f} s"
+        except OSError as e:
+            return str(e)
+        return "the relay host answers, but its MQTT service does not (broker down, or a wrong path)"
 
     def close(self, timeout: float = 5.0) -> None:
         with self._lock:
@@ -542,8 +570,9 @@ class MqttBus:
     # paho callbacks (network thread)
     def _on_connect(self, client, userdata, flags, reason_code, properties) -> None:
         if reason_code.is_failure:
+            if str(reason_code) != self.last_error:     # once per cause, not on every retry
+                log.error("broker %s:%s refused the connection: %s", self.host, self.port, reason_code)
             self.last_error = str(reason_code)
-            log.error("broker %s:%s refused the connection: %s", self.host, self.port, reason_code)
             return
         self.last_error = ""
         with self._lock:
@@ -563,6 +592,7 @@ class MqttBus:
         # A refused CONNECT already recorded its reason in _on_connect; keep it.
         if was_connected and reason_code is not None and getattr(reason_code, "is_failure", False):
             self.last_error = str(reason_code)
+            log.warning("lost the connection to %s:%s (%s); reconnecting", self.host, self.port, reason_code)
 
     def _on_message(self, client, userdata, msg) -> None:
         m = BusMessage(msg.topic, bytes(msg.payload), bool(msg.retain))

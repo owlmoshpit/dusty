@@ -205,7 +205,8 @@ def run_run(args) -> int:
     from dusty.station import Station
 
     station = Station(cfg, radio, bus)
-    relay_desc = f"{r.host}:{r.port} ({r.transport})" if r.host else "none (local only: publishes are logged)"
+    relay_desc = (f"{r.host}:{r.port} ({r.transport}{', tls' if r.tls else ', no tls'})" if r.host
+                  else "none (local only: publishes are logged)")
     print(f"dusty station {cfg.network}: radio {radio_desc}; relay {relay_desc}; "
           f"transmit {'on' if r.transmit else 'off'}. Ctrl-C stops.", flush=True)
 

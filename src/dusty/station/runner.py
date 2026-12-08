@@ -180,6 +180,9 @@ class Station:
         ok = await asyncio.to_thread(self.bus.connect, self.connect_timeout)
         if not ok:
             why = getattr(self.bus, "last_error", "") or "no answer"
+            if "authori" in why.lower():
+                why += ("; the secret is wrong or this network was removed: get a new token "
+                        "from the relay operator and run `dusty relay join -`")
             log.warning("relay not reachable yet (%s); retrying in the background", why)
 
     async def _radio_keeper(self) -> None:
@@ -366,6 +369,7 @@ class Station:
             "updated_at": now,
             "process_started_at": self._started_at,
             "bus": {"connected": bool(self.bus.is_connected()),
+                    "error": getattr(self.bus, "last_error", ""),
                     "relay": f"{r.host}:{r.port}" if r.host else "",
                     "transport": r.transport if r.host else "local"},
             "config": str(self.cfg.source) if self.cfg.source else "",

@@ -161,13 +161,18 @@ Check, in order:
 
 ## The station can't connect to the relay
 
+The station log says `relay not reachable yet (...)`, and `dusty relay status` shows
+`not connected (...)`. The text in brackets says why:
+
 - **"Not authorized"**: the secret is wrong or your network was removed. Ask the relay
   operator for a new token and run `dusty relay join` again.
-- **Timeouts**: check the computer's Internet connection, and that it can reach the
-  relay host on port 443 (some networks block unusual traffic; the relay uses the same
-  port as web pages).
-- **Certificate errors**: check that the computer's clock is right
+- **"no answer" or "connection refused"**: check the computer's Internet connection,
+  and that it can reach the relay host on port 443 (some networks block unusual
+  traffic; the relay uses the same port as web pages).
+- **"certificate is not trusted"**: check that the computer's clock is right
   (`timedatectl` on Linux).
+
+After a relay restart the station reconnects by itself within about 30 seconds.
 
 ## Still stuck
 

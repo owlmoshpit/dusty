@@ -179,7 +179,7 @@ def run_up(args) -> int:
           f"{args.bridge} on #{args.channel}.", flush=True)
     print(f"  Send from a simulated handheld:  dusty sim say {net} \"hello\" --sender Bob", flush=True)
     print(f"  Stop it with Ctrl-C or:          dusty sim down --network {net}", flush=True)
-    if args.transport == "websockets" and tls and r["host"] in ("127.0.0.1", "localhost"):
+    if args.transport == "websockets" and r["port"] in (1883, 18883):
         print("  (a local stack's plain MQTT port needs --transport tcp --no-tls)", flush=True)
 
     async def main() -> None:

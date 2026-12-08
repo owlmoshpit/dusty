@@ -227,8 +227,9 @@ def status_report(cfg: C.StationConfig, state: dict | None, now: float | None = 
     if r.host:
         conn = ""
         if state is not None:
-            conn = ", connected" if (state.get("bus") or {}).get("connected") and is_live(state, now) \
-                else ", not connected"
+            bus = state.get("bus") or {}
+            conn = ", connected" if bus.get("connected") and is_live(state, now) \
+                else ", not connected" + (f" ({bus['error']})" if bus.get("error") and is_live(state, now) else "")
         lines.append(f"  relay     {r.host}:{r.port} {r.transport}{' tls' if r.tls else ' (no tls)'}{conn}; "
                      f"transmit {'on' if r.transmit else 'off (receive-only)'}")
     else:
