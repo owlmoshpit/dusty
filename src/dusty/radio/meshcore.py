@@ -52,6 +52,7 @@ log = logging.getLogger("dusty.radio")
 
 DEFAULT_MAX_CHANNELS = 8          # probed when DEVICE_INFO has no max_channels
 RECONNECT_ATTEMPTS = 1_000_000    # effectively "keep trying" (the library default is 3)
+MAX_MISSED_PROBES = 2             # unanswered uptime probes before the radio counts as down
 TIMEOUT_REASONS = ("timeout", "no_event_received")
 
 McFactory = Callable[..., Awaitable[Any]]
@@ -61,11 +62,52 @@ class RadioUnavailable(RuntimeError):
     """The companion radio could not be opened or did not answer."""
 
 
-async def open_serial(port: str, **kwargs) -> Any:
-    """The default factory: ``meshcore.MeshCore.create_serial``. Opens the port."""
+async def open_serial(port: str, baudrate: int = 115200, **kwargs) -> Any:
+    """The default factory: ``meshcore.MeshCore.create_serial``, except that on a USB-UART
+    bridge (CP210x, CH34x, FTDI, PL2303) DTR is lowered right after the library lowers RTS.
+    Opens the port.
+
+    On ESP32 boards those two lines drive the auto-reset circuit, and DTR up with RTS down
+    pulls GPIO0 low. Linux raises DTR when the port opens and meshcore 2.3.8 lowers RTS, so
+    the port sits in that state for as long as it is open. GPIO0 is the PRG (user) button
+    on a Heltec V3: a MeshCore 1.19 companion takes a press held 1.2 s within 8 s of its UI
+    start as "CLI Rescue" and stops answering until it is reset (by the strapping rules, a
+    reset with GPIO0 low would also start the ROM download mode). Seen 2026-12-08 on a V3:
+    a session held open across the radio's start left it in CLI Rescue; `radio config
+    --wait 60` right after a flash failed the same way. With both lines down there is no
+    reset and GPIO0 stays high. Native-USB boards (ESP32-S3 USB-JTAG, nRF52) read DTR as
+    "host connected", so they keep the library's behaviour."""
     from meshcore import MeshCore
 
-    return await MeshCore.create_serial(port, **kwargs)
+    from ..radiosetup.ports import is_uart_bridge
+
+    if not is_uart_bridge(port):
+        return await MeshCore.create_serial(port, baudrate, **kwargs)
+    cx_dly = kwargs.pop("cx_dly", 0.1)
+    mc = MeshCore(_bridge_connection(port, baudrate, cx_dly), **kwargs)
+    if await mc.connect() is None:       # what create_serial does when appstart fails
+        await mc.disconnect()
+        return None
+    return mc
+
+
+def _bridge_connection(port: str, baudrate: int, cx_dly: float) -> Any:
+    """A meshcore SerialConnection that leaves DTR and RTS both down after every open,
+    the library's own reconnects included."""
+    from meshcore.serial_cx import SerialConnection
+
+    class Protocol(SerialConnection.MCSerialClientProtocol):
+        def connection_made(self, transport):
+            super().connection_made(transport)
+            ser = getattr(transport, "serial", None)
+            if ser is not None:
+                ser.rts = False      # first: DTR down while RTS is up would pull EN low (a reset)
+                ser.dtr = False
+
+    class Connection(SerialConnection):
+        MCSerialClientProtocol = Protocol
+
+    return Connection(port, baudrate, cx_dly=cx_dly)
 
 
 class MeshcoreRadio:
@@ -93,6 +135,8 @@ class MeshcoreRadio:
         self._opened = False                  # True when start() opened the port itself
         self._lock: asyncio.Lock | None = None
         self._tasks: set[asyncio.Task] = set()
+        self._uptime: int | None = None       # companion uptime at the last probe
+        self._missed = 0                      # probes in a row without an answer
 
     # ------------------------------------------------------------------ Radio
     async def start(self, on_event: OnEvent) -> None:
@@ -117,6 +161,7 @@ class MeshcoreRadio:
             if not self.mc.self_info:
                 await self.mc.commands.send_appstart()   # SELF_INFO lands in mc.self_info
             await self._load_channels()
+        self._uptime, self._missed = None, 0
         self._subs = [
             self.mc.subscribe(EventType.CHANNEL_MSG_RECV, self._on_channel),
             self.mc.subscribe(EventType.CONNECTED, self._on_connected),
@@ -215,8 +260,46 @@ class MeshcoreRadio:
     # ------------------------------------------------------------------ extras
     @property
     def connected(self) -> bool:
-        """True while the serial link is up (the station's health check reads this)."""
-        return bool(self._started and self.mc is not None and self.mc.is_connected)
+        """True while the serial link is up and the companion answers probes (the
+        station's health check reads this)."""
+        return bool(self._started and self.mc is not None and self.mc.is_connected
+                    and self._missed < MAX_MISSED_PROBES)
+
+    async def probe(self) -> bool | None:
+        """Ask the companion for its uptime. A restart with the port still open (brownout,
+        crash, the reset button on a USB-UART board) fires no DISCONNECTED event, so it is
+        noticed here: a smaller uptime than last time means it restarted, and the clock
+        (lost on an ESP32) and the channel list are loaded again. Returns False when it
+        did not answer; after MAX_MISSED_PROBES of those `connected` turns False and the
+        station restarts the radio. None when not started."""
+        from meshcore import EventType
+
+        if not self._started or self.mc is None or self._lock is None:
+            return None
+        async with self._lock:
+            try:
+                ev = await self.mc.commands.get_stats_core()
+            except Exception:  # noqa: BLE001
+                ev = None
+            if ev is None or ev.type != EventType.STATS_CORE:
+                self._missed += 1
+                if self._missed == MAX_MISSED_PROBES:
+                    log.warning("MeshCore companion stopped answering on %s", self.serial_port)
+                return False
+            if self._missed >= MAX_MISSED_PROBES:
+                log.info("MeshCore companion answers again")
+            self._missed = 0
+            up = (ev.payload or {}).get("uptime_secs")
+            if not isinstance(up, int):
+                return True
+            restarted = self._uptime is not None and up < self._uptime
+            self._uptime = up
+            if restarted:
+                log.warning("MeshCore companion restarted (up %d s); setting its clock and "
+                            "reading its channels again", up)
+                await self._load_device_info()
+                await self._load_channels()
+            return True
 
     # ------------------------------------------------------------------ internals
     async def _load_device_info(self) -> None:

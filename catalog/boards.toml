@@ -182,6 +182,7 @@ gotchas = [
   "Flashing erases the whole chip first (new identity). Use `--no-erase` to keep it.",
   "Some Linux machines give CP2102 ports to the `plugdev` group (for example a hardware-wallet udev rule), not `dialout`. If `dusty doctor` says there is no read/write permission, add yourself to the group it names and log in again.",
   "Opening the port can reboot the board (the CP2102 drives its reset line). dusty waits for the boot log before talking to a repeater console. `dusty radio info` and `dusty radio config` without `--role companion` reboot a companion too (it loses its clock until the station starts, which sets it).",
+  "The CP2102 also drives the PRG button (GPIO0). With DTR on and RTS off, which is how the meshcore library and meshcore-cli leave the port, PRG is held down for as long as the port is open: held within about 8 s of the radio starting, MeshCore goes into CLI Rescue and stops answering until it is reset (and, per the firmware source, a long press on the display's hibernate page powers it off). dusty lowers both lines on USB-UART ports. With other tools, wait about 30 s after plugging in or resetting before you connect.",
   "The first start after a full erase takes about 25 s. `dusty setup` waits for it; by hand, add `--wait 60` to `dusty radio config`.",
 ]
 

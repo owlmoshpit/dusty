@@ -42,6 +42,12 @@ class FakeCommands:
         self.mc.calls.append(("set_time", val))
         return Event(EventType.OK, {})
 
+    async def get_stats_core(self):
+        self.mc.calls.append(("stats_core",))
+        if self.mc.uptime is None:
+            return Event(EventType.ERROR, {"reason": "no_event_received"})
+        return Event(EventType.STATS_CORE, {"uptime_secs": self.mc.uptime, "battery_mv": 0})
+
     async def get_stats_packets(self):
         self.mc.calls.append(("stats",))
         return Event(EventType.STATS_PACKETS, {"recv": 5, "sent": self.mc.sent, "flood_tx": 0,
@@ -73,6 +79,7 @@ class FakeMC:
             if device_info is None else device_info
         self.self_info = dict(SELF_INFO) if self_info is None else self_info
         self.sent = 10
+        self.uptime: int | None = 100
         self.send_answer = None
         self.is_connected = True
         self.subs: dict = {}
@@ -329,3 +336,53 @@ def test_start_and_reconnect_set_the_radio_clock():
         return mc
 
     assert [c for c in run(go()).calls if c[0] == "set_time"] == [("set_time", 1765100000)] * 2
+
+
+def test_probe_notices_a_restart_with_the_port_open_and_sets_the_clock_again():
+    """A brownout or the reset button restarts an ESP32 companion without closing the
+    USB-UART port: no DISCONNECTED event, and its clock is lost (Heltec V3, 2026-12-08)."""
+    async def go():
+        radio, mc, _ = await started(FakeMC(slots={0: "Public"}, device_info={"max_channels": 2}))
+        assert await radio.probe() is True          # first probe: remembers the uptime
+        mc.uptime = 130
+        assert await radio.probe() is True          # still running: nothing to do
+        mc.uptime = 12                              # it restarted
+        assert await radio.probe() is True
+        return mc
+
+    calls = run(go()).calls
+    assert [c for c in calls if c[0] == "set_time"] == [("set_time", 1765100000)] * 2
+
+
+def test_a_companion_that_stops_answering_counts_as_down():
+    async def go():
+        radio, mc, _ = await started(FakeMC(slots={0: "Public"}, device_info={"max_channels": 2}))
+        mc.uptime = None                            # e.g. stuck in CLI Rescue: no answers
+        assert await radio.probe() is False
+        assert radio.connected                      # one miss is not enough
+        assert await radio.probe() is False
+        assert not radio.connected
+        mc.uptime = 300
+        assert await radio.probe() is True
+        assert radio.connected
+
+    run(go())
+
+
+def test_bridge_ports_lower_rts_then_dtr_after_every_open(monkeypatch):
+    """On a USB-UART bridge, DTR up with RTS down holds an ESP32's GPIO0 (the V3's PRG
+    button) low. The connection lowers RTS first (DTR down with RTS up would be a reset)."""
+    import dusty.radio.meshcore as M
+
+    order = []
+
+    class Ser:
+        def __setattr__(self, name, value):
+            order.append((name, value))
+
+    class Transport:
+        serial = Ser()
+
+    cx = M._bridge_connection(PORT, 115200, 0.1)
+    cx.MCSerialClientProtocol(cx).connection_made(Transport())
+    assert order[-2:] == [("rts", False), ("dtr", False)]

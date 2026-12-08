@@ -97,11 +97,19 @@ def usb_vid_pid(device: str | Path, sys_root: str | Path = SYS_ROOT) -> str | No
 # drive the auto-reset circuit. Seen on a Heltec V3 (CP2102), 2026-12-07: when the
 # repeater console opens the port with DTR and RTS lowered, the board reboots, and a
 # command sent during the ~3 s boot log is lost. (The meshcore library leaves DTR up
-# and the same board does not reset; its ``cx_dly`` argument is unused in 2.3.8.)
-# Native-USB boards (ESP32-S3 USB-JTAG, nRF52) do not reset on open.
+# and the same board does not reset; its ``cx_dly`` argument is unused in 2.3.8.) But DTR
+# up with RTS down holds GPIO0 (the V3's PRG button) low while the port is open, which a
+# booting companion reads as "CLI Rescue": dusty.radio.meshcore.open_serial lowers DTR on
+# these ports. Native-USB boards (ESP32-S3 USB-JTAG, nRF52) do not reset on open.
 BRIDGE_VIDS = frozenset({"10c4", "1a86", "0403", "067b"})
 BRIDGE_BOOT_WAIT_S = 4.0
 DEFAULT_OPEN_WAIT_S = 0.1     # meshcore's own default cx_dly
+
+
+def is_uart_bridge(port: str | Path, sys_root: str | Path = SYS_ROOT) -> bool:
+    """True if ``port`` is a USB-to-UART bridge chip (see BRIDGE_VIDS)."""
+    vid = usb_vid_pid(_realpath(port), sys_root)
+    return bool(vid) and vid.split(":")[0] in BRIDGE_VIDS
 
 
 def boot_wait_s(port: str | Path, sys_root: str | Path = SYS_ROOT, env: dict | None = None) -> float:

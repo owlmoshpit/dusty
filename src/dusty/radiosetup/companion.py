@@ -102,14 +102,13 @@ async def connect(port: str, baudrate: int = 115200, timeout: float = 10.0, wait
     import asyncio
     import logging
 
-    import meshcore
+    from ..radio.meshcore import open_serial
     deadline = time.monotonic() + wait
     while True:
         if wait:
             logging.disable(logging.ERROR)   # the library logs an ERROR per unanswered try
         try:
-            mc = await meshcore.MeshCore.create_serial(port, baudrate, only_error=True,
-                                                       default_timeout=timeout)
+            mc = await open_serial(port, baudrate, only_error=True, default_timeout=timeout)
         finally:
             if wait:
                 logging.disable(logging.NOTSET)

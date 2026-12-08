@@ -89,7 +89,8 @@ class Station:
                  rng: random.Random | None = None, state_file: str | Path | bool | None = None,
                  secret: Callable[[str], str] = get_secret, connect_timeout: float = 10.0,
                  radio_retry_s: float = 10.0, radio_restart_after_s: float = 60.0,
-                 health_every_s: float = 2.0, state_every_s: float = 5.0, max_idle_s: float = 1.0,
+                 health_every_s: float = 2.0, probe_every_s: float = 30.0,
+                 state_every_s: float = 5.0, max_idle_s: float = 1.0,
                  send_timeout_s: float = 30.0, readings_timeout_s: float = 120.0):
         self.cfg = config
         self.radio = radio
@@ -107,6 +108,8 @@ class Station:
         self.radio_retry_s = radio_retry_s
         self.radio_restart_after_s = radio_restart_after_s
         self.health_every_s = health_every_s
+        self.probe_every_s = probe_every_s
+        self._last_probe = 0.0
         self.state_every_s = state_every_s
         self.max_idle_s = max_idle_s
         self.send_timeout_s = send_timeout_s
@@ -207,6 +210,15 @@ class Station:
                          info.bw, info.sf, info.cr)
                 self._post(("radio", True, info))
             else:
+                probe = getattr(self.radio, "probe", None)
+                if probe is not None and self.clock() - self._last_probe >= self.probe_every_s:
+                    self._last_probe = self.clock()
+                    try:
+                        await probe()       # notices a restart (clock) or a silent radio
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception:  # noqa: BLE001
+                        log.debug("radio probe failed", exc_info=True)
                 up = bool(getattr(self.radio, "connected", True))
                 if up != self._radio_up:
                     info = None

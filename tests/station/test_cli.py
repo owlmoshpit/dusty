@@ -251,6 +251,17 @@ def test_run_with_a_relay_needs_the_secret(capsys):
     assert "relay join" in capsys.readouterr().err
 
 
+def test_run_and_init_refuse_a_protected_port(capsys, monkeypatch):
+    """`station run` opened a protected port before (only the radio commands checked)."""
+    assert cli.main(["station", "init", "--network", "alpha", "--port", EXAMPLE_PORT]) == 0
+    monkeypatch.setenv("DUSTY_PROTECTED_PORTS", EXAMPLE_PORT)
+    capsys.readouterr()
+    assert cli.main(["station", "run"]) == 2
+    assert "protected port" in capsys.readouterr().err
+    assert cli.main(["station", "init", "--network", "alpha", "--port", EXAMPLE_PORT]) == 2
+    assert "protected port" in capsys.readouterr().err
+
+
 # --- install-service -----------------------------------------------------------------
 
 def test_install_service_prints_the_unit_and_instructions(capsys):

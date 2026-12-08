@@ -139,6 +139,14 @@ def run_init(args) -> int:
         elif not fake:
             print(f"No radio found in {listing}. Plug it in and run again with --port, "
                   "or use --fake to try without one.", file=sys.stderr)
+    if port:
+        from dusty.radiosetup import ports as P
+        try:
+            if P.is_protected(port, P.protected_ports()):
+                return _err(f"{port} is a protected port ({P.PROTECTED_ENV} or protected_ports "
+                            f"in {P.radio_config_path()}); dusty will not use it")
+        except P.PortConfigError as e:
+            return _err(f"cannot read the protected-port list: {e}")
     if port and not port.startswith(admin.SERIAL_BY_ID + "/"):
         print(f"Warning: {port} is not a {admin.SERIAL_BY_ID} path; /dev/ttyACM* numbers can "
               "change between boots.", file=sys.stderr)
@@ -201,6 +209,25 @@ def run_run(args) -> int:
         from dusty.bus import MqttBus
         bus = MqttBus(r.host, r.port, client_id=cfg.network, username=cfg.network, password=secret,
                       transport=r.transport, tls=r.tls, ca_file=r.ca_file or None, ws_path=r.path)
+
+    if not fake:
+        # Like `dusty radio info/config`: never a protected port, and not a port another
+        # program has open (a second `station run`, meshcore-cli). A port that is not
+        # there yet is fine: the station keeps retrying until the radio is plugged in.
+        import os
+
+        from dusty.radiosetup import ports as P
+        port = cfg.radio.serial_port
+        try:
+            if P.is_protected(port, P.protected_ports()):
+                return _err(f"refusing: {port} is a protected port ({P.PROTECTED_ENV} or "
+                            f"protected_ports in {P.radio_config_path()}); dusty will not touch it")
+        except P.PortConfigError as e:
+            return _err(f"cannot read the protected-port list: {e}")
+        if os.path.exists(port):
+            chk = P.check_port(port)
+            if chk.use is not None and chk.use.in_use:
+                return _err("; ".join(f"refusing: {e}" for e in chk.errors))
 
     from dusty.station import Station
 
