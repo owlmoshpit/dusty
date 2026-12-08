@@ -35,7 +35,7 @@ PAGE_ORDER = (
 )
 BOARDS_INDEX = "boards/index"
 CATALOG_MARKER = "<!-- catalog -->"
-REPO_BLOB_URL = "https://github.com/wroscoe/dusty/blob/main/"
+REPO_BLOB_URL = "https://github.com/owlmoshpit/dusty/blob/main/"
 GUIDE_REL = "docs/guide"     # where the guide lives in the repo (for links to repo files)
 
 

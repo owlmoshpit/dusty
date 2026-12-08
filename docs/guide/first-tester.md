@@ -25,7 +25,7 @@ The [Hardware](hardware.md) page explains each item. The short version:
 Tick each one off, and note the time it took and anything confusing.
 
 - [ ] 1. **Install** dusty on the base station computer:
-      `curl -LsSf https://raw.githubusercontent.com/wroscoe/dusty/main/install.sh | sh`
+      `curl -LsSf https://raw.githubusercontent.com/owlmoshpit/dusty/main/install.sh | sh`
       ([Quickstart](quickstart.md)).
 - [ ] 2. **Run the simulation**: `dusty sim demo`. Did the output make sense?
 - [ ] 3. **Check the computer**: `dusty doctor`, with no radio plugged in, then again

@@ -124,7 +124,7 @@ def test_resolve_link():
     assert r("#here", "relay") == g.Link("anchor", "relay", "here")
     assert r("https://example.org", "relay").kind == "external"
     repo = r("../../examples/station.example.toml", "relay")
-    assert repo == g.Link("repo", "https://github.com/wroscoe/dusty/blob/main/examples/station.example.toml")
+    assert repo == g.Link("repo", "https://github.com/owlmoshpit/dusty/blob/main/examples/station.example.toml")
     with pytest.raises(ValueError):
         r("../../../outside.txt", "relay")
 

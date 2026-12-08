@@ -174,4 +174,4 @@ Check, in order:
 Collect `dusty --version`, `dusty doctor` and the error message, remove anything
 identifying as described in [first tester](first-tester.md#sending-logs-without-giving-away-who-you-are),
 and ask the person who invited you, or open an issue on the
-[dusty repository](https://github.com/wroscoe/dusty/issues).
+[dusty repository](https://github.com/owlmoshpit/dusty/issues).

@@ -7,7 +7,7 @@ macOS, and an Internet connection. On Windows, use WSL.
 ## 1. Install
 
 ```sh
-curl -LsSf https://raw.githubusercontent.com/wroscoe/dusty/main/install.sh | sh
+curl -LsSf https://raw.githubusercontent.com/owlmoshpit/dusty/main/install.sh | sh
 ```
 
 The installer does three things:
@@ -30,7 +30,7 @@ dusty --help
 ```
 
 To install a particular release instead of the latest code, set `DUSTY_REF` to a tag,
-for example `curl -LsSf https://raw.githubusercontent.com/wroscoe/dusty/main/install.sh | DUSTY_REF=v0.1.0 sh`.
+for example `curl -LsSf https://raw.githubusercontent.com/owlmoshpit/dusty/main/install.sh | DUSTY_REF=v0.1.0 sh`.
 
 ## 2. Watch two meshes talk (no hardware)
 

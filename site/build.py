@@ -41,9 +41,9 @@ sys.path.insert(0, str(REPO / "src"))
 from dusty import __version__  # noqa: E402
 from dusty.commands import guide as g  # noqa: E402
 
-INSTALL_URL = "https://raw.githubusercontent.com/wroscoe/dusty/main/install.sh"
+INSTALL_URL = "https://raw.githubusercontent.com/owlmoshpit/dusty/main/install.sh"
 INSTALL_CMD = f"curl -LsSf {INSTALL_URL} | sh"
-REPO_URL = "https://github.com/wroscoe/dusty"
+REPO_URL = "https://github.com/owlmoshpit/dusty"
 WEB_FLASHER = "https://flasher.meshcore.io"
 
 

@@ -5,7 +5,7 @@ Plugins are separate packages that register under the ``dusty.plugins`` entry
 point group. Adding one means reinstalling the dusty uv tool with the plugin as
 an extra requirement, from the same source dusty itself came from:
 
-    uv tool install --force --with "dusty-cam @ git+https://github.com/wroscoe/dusty-cam#subdirectory=cli" \\
+    uv tool install --force --with "dusty-cam @ git+https://github.com/owlmoshpit/dusty-cam#subdirectory=cli" \\
         "dusty @ <the source this dusty was installed from>"
 
 Without ``--yes`` the command is only printed. The source is worked out from
@@ -27,8 +27,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-DUSTY_DEFAULT = "git+https://github.com/wroscoe/dusty@main"
-CAM_DEFAULT = "git+https://github.com/wroscoe/dusty-cam#subdirectory=cli"
+DUSTY_DEFAULT = "git+https://github.com/owlmoshpit/dusty@main"
+CAM_DEFAULT = "git+https://github.com/owlmoshpit/dusty-cam#subdirectory=cli"
 PLUGINS = {"cam": ("dusty-cam", CAM_DEFAULT, "DUSTY_CAM_SOURCE", "dusty cam --help")}
 _UNSET = object()
 
@@ -163,7 +163,7 @@ def register(subparsers) -> None:
     p = subparsers.add_parser(
         "add", help="install an optional part (cam: the camera plugin)",
         description="Install an optional plugin next to dusty. `cam` adds `dusty cam`, the "
-                    "camera tools from github.com/wroscoe/dusty-cam. Without --yes, the "
+                    "camera tools from github.com/owlmoshpit/dusty-cam. Without --yes, the "
                     "install command is only printed.")
     p.add_argument("what", choices=sorted(PLUGINS), help="what to add")
     p.add_argument("-y", "--yes", action="store_true", help="run the install command now")

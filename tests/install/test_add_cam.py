@@ -8,7 +8,7 @@ import pytest
 from dusty import cli
 from dusty.commands import add
 
-CAM = "dusty-cam @ git+https://github.com/wroscoe/dusty-cam#subdirectory=cli"
+CAM = "dusty-cam @ git+https://github.com/owlmoshpit/dusty-cam#subdirectory=cli"
 
 
 def plan(direct_url, env=None):
@@ -16,17 +16,17 @@ def plan(direct_url, env=None):
 
 
 def test_git_install_keeps_the_requested_ref():
-    d = {"url": "https://github.com/wroscoe/dusty",
+    d = {"url": "https://github.com/owlmoshpit/dusty",
          "vcs_info": {"vcs": "git", "requested_revision": "v0.1.0", "commit_id": "0" * 40}}
     p = plan(d)
     assert p.argv == ["uv", "tool", "install", "--force", "--with", CAM,
-                      "dusty @ git+https://github.com/wroscoe/dusty@v0.1.0"]
+                      "dusty @ git+https://github.com/owlmoshpit/dusty@v0.1.0"]
     assert p.dusty_from == "how this dusty was installed"
 
 
 def test_git_install_without_requested_ref_pins_the_commit():
-    d = {"url": "https://github.com/wroscoe/dusty", "vcs_info": {"vcs": "git", "commit_id": "abc123"}}
-    assert plan(d).argv[-1] == "dusty @ git+https://github.com/wroscoe/dusty@abc123"
+    d = {"url": "https://github.com/owlmoshpit/dusty", "vcs_info": {"vcs": "git", "commit_id": "abc123"}}
+    assert plan(d).argv[-1] == "dusty @ git+https://github.com/owlmoshpit/dusty@abc123"
 
 
 def test_subdirectory_is_kept():
@@ -53,12 +53,12 @@ def test_archive_install():
 
 def test_no_install_record_uses_the_github_default():
     p = plan(None)
-    assert p.argv[-1] == "dusty @ git+https://github.com/wroscoe/dusty@main"
+    assert p.argv[-1] == "dusty @ git+https://github.com/owlmoshpit/dusty@main"
     assert "default" in p.dusty_from
 
 
 def test_dusty_source_overrides(tmp_path):
-    d = {"url": "https://github.com/wroscoe/dusty", "vcs_info": {"vcs": "git", "requested_revision": "main"}}
+    d = {"url": "https://github.com/owlmoshpit/dusty", "vcs_info": {"vcs": "git", "requested_revision": "main"}}
     assert plan(d, {"DUSTY_SOURCE": str(tmp_path)}).argv[-1] == f"dusty @ {tmp_path.as_uri()}"
     url = "git+https://example.org/fork/dusty@dev"
     p = plan(d, {"DUSTY_SOURCE": url})
@@ -88,8 +88,8 @@ def test_cam_source_url():
 def test_shell_line_is_quoted():
     assert plan(None).shell() == (
         "uv tool install --force --with "
-        "'dusty-cam @ git+https://github.com/wroscoe/dusty-cam#subdirectory=cli' "
-        "'dusty @ git+https://github.com/wroscoe/dusty@main'")
+        "'dusty-cam @ git+https://github.com/owlmoshpit/dusty-cam#subdirectory=cli' "
+        "'dusty @ git+https://github.com/owlmoshpit/dusty@main'")
 
 
 @pytest.fixture

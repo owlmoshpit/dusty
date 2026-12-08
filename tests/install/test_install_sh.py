@@ -78,7 +78,7 @@ fi
 def test_installs_from_github_main_by_default(sandbox):
     r, calls = sandbox["run"]()
     assert r.returncode == 0, r.stderr
-    assert "tool install --force --reinstall-package dusty dusty @ git+https://github.com/wroscoe/dusty@main" in calls
+    assert "tool install --force --reinstall-package dusty dusty @ git+https://github.com/owlmoshpit/dusty@main" in calls
     assert "dusty 0.0.0-fake" in r.stdout
     for step in ("sim demo", "doctor", "setup"):
         assert step in r.stdout
@@ -91,7 +91,7 @@ def test_dusty_ref_and_path_hint(sandbox):
     r, calls = sandbox["run"]({"DUSTY_REF": "v9.9.9",
                                "PATH": f"{sandbox['fakebin']}:{sandbox['toolbin']}"})
     assert r.returncode == 0, r.stderr
-    assert calls[0].endswith("dusty @ git+https://github.com/wroscoe/dusty@v9.9.9")
+    assert calls[0].endswith("dusty @ git+https://github.com/owlmoshpit/dusty@v9.9.9")
     assert "not on your PATH" not in r.stdout
     assert "  dusty sim demo" in r.stdout
 

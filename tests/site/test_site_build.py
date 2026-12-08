@@ -164,7 +164,7 @@ def test_links_and_anchors_are_rewritten(real_site):
     assert 'href="/guide/base-station/#3-put-the-dusty-channel-on-your-handhelds"' in doc
     assert 'id="a-radio-disappears-or-flashing-fails-halfway"' in doc
     relay = html(real_site.out, "/guide/relay/")
-    assert "https://github.com/wroscoe/dusty/blob/main/examples/station.example.toml" in relay
+    assert "https://github.com/owlmoshpit/dusty/blob/main/examples/station.example.toml" in relay
     assert not re.search(r'href="(?!https://github\.com/)[^"]*\.md[#"]', relay)
 
 
@@ -207,7 +207,7 @@ def test_status_js_reads_only_fields_of_the_example_status():
 
 def test_landing_has_install_command(real_site):
     doc = html(real_site.out, "/")
-    assert "curl -LsSf https://raw.githubusercontent.com/wroscoe/dusty/main/install.sh | sh" in doc
+    assert "curl -LsSf https://raw.githubusercontent.com/owlmoshpit/dusty/main/install.sh | sh" in doc
     assert "dusty sim demo" in doc
 
 
